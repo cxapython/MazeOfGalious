@@ -4,6 +4,9 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
 
 set(MOG_VERSION "0.63")
 
+option(MOG_IOS "Build an iOS app bundle (device or simulator arm64)" OFF)
+set(MOG_IOS_SDK "device" CACHE STRING "deps prefix under deps-ios/ios to link against: device|sim")
+
 set(SHARED_SOURCES
 	sources/MOGtypes.h
 	sources/bitmaps.cpp
@@ -50,10 +53,12 @@ set(MAC_SOURCES
 set(SHARED_LIBS
 )
 
+if (NOT MOG_IOS)
 find_package(SDL REQUIRED)
 find_package(SDL_image REQUIRED)
 find_package(SDL_mixer REQUIRED)
 find_package(SDL_sound REQUIRED)
+endif()
 
 include_directories(.)
 
@@ -81,7 +86,124 @@ if (SDL_SOUND_FOUND)
 	set(SHARED_LIBS ${SHARED_LIBS} ${SDL_SOUND_LIBRARIES})
 endif()
 
-if (APPLE)
+if (MOG_IOS)
+	get_filename_component(MOG_IOS_ROOT "${CMAKE_SOURCE_DIR}/.." ABSOLUTE)
+	set(IOS_DEPS "${MOG_IOS_ROOT}/deps-ios/ios/${MOG_IOS_SDK}")
+	set(IOS_SRC  "${MOG_IOS_ROOT}/deps-ios/src")
+
+	set(IOS_SOURCES
+		sources/ios/ios_touch.h
+		sources/ios/ios_shim.mm
+		sources/ios/ios_touch.cpp
+		sources/ios/img_stubs.c
+		# SDL_image 1.2: pure loaders only; JPG/PNG/TIF/WEBP are stubbed by
+		# sources/ios/img_stubs.c (IMG.c's loader table references them
+		# unconditionally). The game itself only loads PCX.
+		${IOS_SRC}/SDL_image/IMG.c
+		${IOS_SRC}/SDL_image/IMG_bmp.c
+		${IOS_SRC}/SDL_image/IMG_gif.c
+		${IOS_SRC}/SDL_image/IMG_lbm.c
+		${IOS_SRC}/SDL_image/IMG_pcx.c
+		${IOS_SRC}/SDL_image/IMG_pnm.c
+		${IOS_SRC}/SDL_image/IMG_tga.c
+		${IOS_SRC}/SDL_image/IMG_xcf.c
+		${IOS_SRC}/SDL_image/IMG_xpm.c
+		${IOS_SRC}/SDL_image/IMG_xv.c
+		${IOS_SRC}/SDL_image/IMG_xxx.c
+		# SDL_mixer 1.2: music is SDL_sound PCM streamed through Mix_HookMusic;
+		# sfx are WAV, but a few (e.g. worldkey) ship as OGG only, so the OGG
+		# loader is compiled in (direct binding to the static libvorbisfile,
+		# no OGG_DYNAMIC dlopen).
+		${IOS_SRC}/SDL_mixer/mixer.c
+		${IOS_SRC}/SDL_mixer/music.c
+		${IOS_SRC}/SDL_mixer/effects_internal.c
+		${IOS_SRC}/SDL_mixer/effect_position.c
+		${IOS_SRC}/SDL_mixer/effect_stereoreverse.c
+		${IOS_SRC}/SDL_mixer/load_aiff.c
+		${IOS_SRC}/SDL_mixer/load_voc.c
+		${IOS_SRC}/SDL_mixer/dynamic_ogg.c
+		${IOS_SRC}/SDL_mixer/load_ogg.c
+		${IOS_SRC}/SDL_mixer/music_ogg.c
+		# SDL_sound stable-1.0 (same source the macOS build uses via Homebrew):
+		# WAV + OGG(vorbisfile) decoders only.
+		${IOS_SRC}/SDL_sound/SDL_sound.c
+		${IOS_SRC}/SDL_sound/audio_convert.c
+		${IOS_SRC}/SDL_sound/alt_audio_convert.c
+		${IOS_SRC}/SDL_sound/decoders/wav.c
+		${IOS_SRC}/SDL_sound/decoders/ogg.c
+	)
+
+	add_executable(MazeOfGalious MACOSX_BUNDLE ${SHARED_SOURCES} ${IOS_SOURCES})
+
+	# sdl12-compat compiled straight in as its own object library: it must see
+	# SDL2 headers for "SDL.h"/"SDL_syswm.h" (its own include/SDL/*.h is only
+	# for the game), while the game sources need the SDL 1.2 headers. Upstream
+	# CMake only supports a static build of sdl12-compat on Linux; at runtime
+	# it dlopens the bundled SDL2 dylib.
+	add_library(mog_ios_sdl12compat OBJECT ${IOS_SRC}/sdl12-compat/src/SDL12_compat.c)
+	target_compile_definitions(mog_ios_sdl12compat PRIVATE _THREAD_SAFE)
+	target_include_directories(mog_ios_sdl12compat PRIVATE
+		${IOS_SRC}/sdl12-compat/src		# SDL20_syms.h
+		${IOS_DEPS}/include/SDL2			# SDL2 headers (SDL.h, SDL_opengles2.h)
+	)
+	target_sources(MazeOfGalious PRIVATE $<TARGET_OBJECTS:mog_ios_sdl12compat>)
+
+	# SDL2main.a provides real main() -> SDL_UIKitRunApp(); the game's main()
+	# must therefore be renamed SDL_main.
+	set_source_files_properties(sources/main.cpp PROPERTIES
+		COMPILE_DEFINITIONS "main=SDL_main")
+
+	target_compile_definitions(MazeOfGalious PRIVATE
+		MOG_IOS
+		_THREAD_SAFE
+		SOUND_SUPPORTS_WAV
+		SOUND_SUPPORTS_OGG
+		# SDL_mixer OGG support (direct static binding, see source list above)
+		OGG_MUSIC
+		# SDL_image on Apple defaults to the ImageIO/UIKit backend and compiles
+		# every portable loader out (IMG.c's IMG_Load included). We vendored the
+		# portable loaders only, so force the common C backend.
+		SDL_IMAGE_USE_COMMON_BACKEND
+		LOAD_BMP
+		LOAD_GIF
+		LOAD_LBM
+		LOAD_PCX
+		LOAD_PNM
+		LOAD_XCF
+		LOAD_XPM
+		LOAD_XV
+		LOAD_XXX
+	)
+
+	target_include_directories(MazeOfGalious PRIVATE
+		${IOS_SRC}/sdl12-compat/include/SDL	# SDL 1.2 headers (SDL.h etc.)
+		${IOS_SRC}/sdl12-compat/src		# SDL20_syms.h
+		${IOS_DEPS}/include				# SDL2/ (SDL_opengles2.h), ogg/, vorbis/
+		${IOS_SRC}/SDL_image
+		${IOS_SRC}/SDL_mixer
+		${IOS_SRC}/SDL_sound
+	)
+
+	target_link_libraries(MazeOfGalious
+		${IOS_DEPS}/lib/libSDL2main.a
+		${IOS_DEPS}/lib/libSDL2-2.0.0.dylib
+		${IOS_DEPS}/lib/libvorbisfile.a
+		${IOS_DEPS}/lib/libvorbis.a
+		${IOS_DEPS}/lib/libogg.a
+		"-framework Foundation"
+	)
+
+	set_target_properties(MazeOfGalious PROPERTIES MACOSX_BUNDLE_BUNDLE_NAME "Maze of Galious")
+	set_target_properties(MazeOfGalious PROPERTIES MACOSX_BUNDLE_EXECUTABLE_NAME "Maze of Galious")
+	set_target_properties(MazeOfGalious PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/build/ios/Info.plist.in")
+	set_target_properties(MazeOfGalious PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER "com.braingames.MazeofGalious.ios")
+	set_target_properties(MazeOfGalious PROPERTIES MACOSX_BUNDLE_SHORT_VERSION_STRING "${MOG_VERSION}")
+	set_target_properties(MazeOfGalious PROPERTIES MACOSX_BUNDLE_BUNDLE_VERSION "${MOG_VERSION}")
+	set_target_properties(MazeOfGalious PROPERTIES OUTPUT_NAME "Maze of Galious")
+	# the bundled libSDL2-2.0.0.dylib has an @rpath install name
+	set_target_properties(MazeOfGalious PROPERTIES LINK_OPTIONS "-Wl,-rpath,@executable_path")
+
+elseif (APPLE)
 	source_group("macos" REGULAR_EXPRESSION "${CMAKE_CURRENT_SOURCE_DIR}/build/osx/Maze of Galious/SDLMain.+")
 	set(MoGIcon "${CMAKE_CURRENT_SOURCE_DIR}/build/osx/Maze of Galious.icns")
 	set_source_files_properties(${MoGIcon} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")

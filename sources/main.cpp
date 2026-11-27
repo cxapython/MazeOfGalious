@@ -18,6 +18,14 @@
 
 #include "mog.h"
 
+#ifdef MOG_IOS
+#include "ios/ios_touch.h"
+/* main.cpp is C++ but SDL2main.a (SDL_uikit_main.c.o) references the
+   unmangled C symbol SDL_main; declare it extern "C" (the compile def
+   main=SDL_main renames this declaration and the definition below). */
+extern "C" int main(int argc, char *argv[]);
+#endif
+
 #include "debug.h"
 
 extern void DebugReport(void);
@@ -87,11 +95,19 @@ int main(int argc, char** argv)
 	const char *title_probe_path = getenv("MOG_VERIFY_TITLE_BMP");
     bool quit = false;
 
+#ifdef MOG_IOS
+	mog_ios_early_init();
+#endif
+
 	screen = initializeSDL((fullscreen ? SDL_FULLSCREEN : 0));
 
 	if (screen == 0) {
 		return 0;
 	}
+
+#ifdef MOG_IOS
+	mog_ios_touch_init();
+#endif
 
 	time= init_time = SDL_GetTicks();
 
@@ -268,6 +284,9 @@ FIXME: the code below is a big copy/paste; it should be in a separate function i
 	
 				// render graphics
 				Render(screen);
+#ifdef MOG_IOS
+				mog_ios_touch_draw(screen);
+#endif
 				const int presented = SDL_Flip(screen);
 				// Opt-in smoke test: capture the actual title frame submitted by SDL.
 				if (title_probe_path && STATE == 2 && SUBSTATE >= 2) {
