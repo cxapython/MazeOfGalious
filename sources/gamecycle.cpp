@@ -48,8 +48,8 @@ extern char **s_paths;
 extern int n_s_paths,act_s_path;
 extern char *s_path;
 
-/* Gr�ficos: */ 
-Bitmap *konami_bmp=0,*menu_bmp=0,*tiles_bmp=0,*tiles2_bmp=0,*enemy_bmp=0,*enemy2_bmp=0,*final_bmp=0;
+/* Gr�ficos: */ 
+Bitmap *konami_bmp=0,*menu_bmp=0,*tiles_bmp=0,*tiles2_bmp=0,*enemy_bmp=0,*enemy2_bmp=0,*final_bmp=0,*cjkfont_bmp=0;
 int n_tiles=0;
 CTile **tiles=0;
 
@@ -68,9 +68,9 @@ int frame_counter=0;
 bool pause=false;
 
 int pause_state=0;
-int map=0;			/* En que mundo est� el personaje			*/ 
-int map_x=0,map_y=0;	/* En que habitaci�n dentro del mundo		*/ 
-int pers_x=0,pers_y=0;	/* Posici�n del personaje en la habitaci�n	*/ 
+int map=0;			/* En que mundo est� el personaje			*/ 
+int map_x=0,map_y=0;	/* En que habitaci�n dentro del mundo		*/ 
+int pers_x=0,pers_y=0;	/* Posici�n del personaje en la habitaci�n	*/ 
 int pers_pos=0;
 bool pers_right=true;	/* Hacia donde mira el personaje			*/ 
 int pers_state=0;		/* Estado en el que se encuentra el personaje	*/ 
@@ -81,22 +81,22 @@ bool sword=false;				/* Hay que dibujar la espada?	*/
 bool old_sword=false;
 int sword_x=0,sword_y=0;	/* Coordenadas de la espada.	*/ 
 int sword_time=0;
-int in_ladder=-1;			/* En qu� escalera est� el personaje	*/ 
-bool previous_x_collision=false;	/* Hubo una colisi�n en X en el frame anterior? */ 
-bool previous_y_collision=false;	/* Hubo una colisi�n en Y en el frame anterior? */ 
-int hit_time=0;	/* Contador para saber cuando pueden da�arnos de nuevo	*/ 
+int in_ladder=-1;			/* En qu� escalera est� el personaje	*/ 
+bool previous_x_collision=false;	/* Hubo una colisi�n en X en el frame anterior? */ 
+bool previous_y_collision=false;	/* Hubo una colisi�n en Y en el frame anterior? */ 
+int hit_time=0;	/* Contador para saber cuando pueden da�arnos de nuevo	*/ 
 int character=0;	/* Personaje seleccionado	*/ 
-bool live_character[2]={true,true};	/* Si los personajes est�n vivos o muertos */ 
+bool live_character[2]={true,true};	/* Si los personajes est�n vivos o muertos */ 
 bool can_revive_character[2]={true,true}; /* Si los personajes pueden revivir otra vez o no */ 
 int current_weapon=-1;	/* arma seleccionada */ 
-int n_fired_arrows=0;	/* N� de flechas activas	*/ 
-int n_fired_mines=0;	/* N� de flechas activas	*/ 
-int in_door=-1; /* Objeto en el que est� la puerta en la que se acaba de entrar	*/ 
-int freezed=0;	/* Controla si el protagonista est� congelado */ 
-bool in_water=false;	/* Indica si el personaje est� dentro del agua o no */ 
+int n_fired_arrows=0;	/* N� de flechas activas	*/ 
+int n_fired_mines=0;	/* N� de flechas activas	*/ 
+int in_door=-1; /* Objeto en el que est� la puerta en la que se acaba de entrar	*/ 
+int freezed=0;	/* Controla si el protagonista est� congelado */ 
+bool in_water=false;	/* Indica si el personaje est� dentro del agua o no */ 
 bool in_lava=false;
-int water_counter=0;	/* Indica cuanto tiempo hace de que un personaje entr� en el agua */ 
-int lava_counter=0;	/* Indica cuanto tiempo hace de que un personaje entr� en la lava */ 
+int water_counter=0;	/* Indica cuanto tiempo hace de que un personaje entr� en el agua */ 
+int lava_counter=0;	/* Indica cuanto tiempo hace de que un personaje entr� en la lava */ 
 bool mine_stepped=false;
 bool item[38];	/*  0 - 29	: items	*/ 
 				/* 30 - 31  : escudos de bronce y plata */ 
@@ -108,7 +108,7 @@ bool world_doors_open[10];
 int world_key_item=0;
 int to_enter_cut=0;	/* Controla los cortes que sufre el personaje al	*/ 
 					/* entrar por las puertas.							*/ 
-int currently_selecting=0;	/* Sirve para saber si se est� seleccionando	*/ 
+int currently_selecting=0;	/* Sirve para saber si se est� seleccionando	*/ 
 							/* personaje o arma.							*/ 
 bool shop_item[3];
 int passage_state=0;
@@ -138,7 +138,7 @@ unsigned char old_keyboard[SDLK_LAST]={
 	
 	0,0};
 int stone_hit_counter=0;	/* Sirve para acelerar el movimiento de la espada cuando	*/ 
-							/* Aprodite est� rompiedo rocas.							*/ 
+							/* Aprodite est� rompiedo rocas.							*/ 
 int bible_counter=0,bible_subcounter=0;
 bool ZEUS_password=false,ZEUS_used=false;
 
@@ -150,7 +150,7 @@ bool room_watermonster=false; /* Indica que hay monstruo en el agua.	*/
 bool room_fallingstones=false,room_rollingstones=false; /* Indica si caen piedras */ 
 int stones_counter=0;
 bool room_blobs=false;	/* Indica si hay bichos rojos que suben	*/ 
-bool room_demonroom=false,old_room_demonroom=false;	/* Indica si es la habitaci�n de un monstruo. */ 
+bool room_demonroom=false,old_room_demonroom=false;	/* Indica si es la habitaci�n de un monstruo. */ 
 int world5_room44_state=0,world5_room44_state2=0,world5_room44_state3=0;
 int world5_room64_state=0;
 int world6_room35_state=0;
@@ -390,17 +390,17 @@ void GameCycle(BYTE *screen,int dx,int dy)
 			memset(screen,0,dx*dy);
 //				set_palete((BYTE *)tiles_bmp->get_palete());
 			menu_bmp->draw(0,0,dx,dy,screen,dx,dy,dx);
-			tile_print("PUSH SPACE KEY",TILE_SIZE_X*13,TILE_SIZE_Y*19,screen,dx,dy);
+			tile_print("按空格键开始",TILE_SIZE_X*13,TILE_SIZE_Y*19,screen,dx,dy);
 
-			sprintf(tmp,"F10 OR 9 CHANGES GRAPHIC SET: %s",g_path+9);
+			sprintf(tmp,"F10 或 9 切换图形集:%s",g_path+9);
 			tmp[strlen(tmp)-1]=0;
 			strupr(tmp);
 			tile_print(tmp,TILE_SIZE_X*2,TILE_SIZE_Y*21,screen,dx,dy);
-			sprintf(tmp,"F11 OR 0 CHANGES SOUND SET: %s",s_path+6);
+			sprintf(tmp,"F11 或 0 切换音效集:%s",s_path+6);
 			strupr(tmp);
 			tmp[strlen(tmp)-1]=0;
 			tile_print(tmp,TILE_SIZE_X*2,TILE_SIZE_Y*22,screen,dx,dy);
-			tile_print("PRESS K TO REDEFINE THE KEYS",TILE_SIZE_X*6,TILE_SIZE_Y*23,screen,dx,dy);
+			tile_print("按 K 键重新设置按键",TILE_SIZE_X*6,TILE_SIZE_Y*23,screen,dx,dy);
 
 			if (keyboard[SDLK_SPACE]  && !old_keyboard[SDLK_SPACE]) {
 				developer_start_x=-1;
@@ -441,7 +441,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 			if ((SUBSTATE%4)==0) {
 				memset(screen,0,dx*dy);
 				menu_bmp->draw(0,0,dx,dy,screen,dx,dy,dx);
-				tile_print("  PLAY START  ",TILE_SIZE_X*13,TILE_SIZE_Y*19,screen,dx,dy);
+				tile_print("  游戏开始  ",TILE_SIZE_X*13,TILE_SIZE_Y*19,screen,dx,dy);
 			} /* if */ 
 			if ((SUBSTATE%4)==2) {
 				memset(screen,0,dx*dy);
@@ -662,7 +662,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 							fighting_demon=432;
 						} else {
 							object[world_key_item].type=T_NADA;
-							sprintf(tmp," I HAVE TAKEN WORLD %i BACK ! ",map);
+							sprintf(tmp," 我夺回了世界 %i ! ",map);
 							tile_print2(tmp,GAME_VIEW_X+2*TILE_SIZE_X,8*TILE_SIZE_Y,screen,dx,dy);
 							fighting_demon++;
 							pers_pos=0;
@@ -755,7 +755,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 
 			drawstats(screen,dx,dy);
 		
-			/* Popol�n y aphrodite: */ 
+			/* Popol�n y aphrodite: */ 
 			if (live_character[0]) 
 				tiles[stats_tile+1]->
 					draw(GAME_VIEW_X+TILE_SIZE_X*12,GAME_VIEW_Y+TILE_SIZE_Y*1,
@@ -778,8 +778,8 @@ void GameCycle(BYTE *screen,int dx,int dy)
 				} /* if */ 
 			} /* if */ 
 
-			/* �tems: */ 
-			tile_print("ITEM",TILE_SIZE_X*18,GAME_VIEW_Y+TILE_SIZE_Y*5,screen,dx,dy);
+			/* �tems: */ 
+			tile_print("道具",TILE_SIZE_X*18,GAME_VIEW_Y+TILE_SIZE_Y*5,screen,dx,dy);
 			{
 				int i,j;
 
@@ -837,7 +837,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 
 			if (world_item[map-1][3]) {
 				/* Dibujar mapa: */ 
-				tile_print("MAP",6*TILE_SIZE_X+GAME_VIEW_X,GAME_VIEW_Y+13*TILE_SIZE_Y,screen,dx,dy);
+				tile_print("地图",6*TILE_SIZE_X+GAME_VIEW_X,GAME_VIEW_Y+13*TILE_SIZE_Y,screen,dx,dy);
 				draw_items_map(map,map_x,map_y,(((SUBSTATE>>2)&0x01)==0 ? true:false),screen,dx,dy);
 			} /* if */ 
 
@@ -981,7 +981,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 				SUBSTATE=1;
 			} /* if */ 
 
-			/* Halo de �ngel: */ 
+			/* Halo de �ngel: */ 
 			if (item[8] && (fighting_demon==0 || fighting_demon==432) &&
 				!old_keyboard[SDLK_RETURN] && keyboard[SDLK_RETURN]) 
 			{
@@ -1102,7 +1102,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 				SUBSTATE=1;
 			} /* if */ 
 			break;
-	case 7:	/* DENTRO DE ALG�N PASAJE, TIENDA, ETC.: */ 
+	case 7:	/* DENTRO DE ALG�N PASAJE, TIENDA, ETC.: */ 
 			if (SUBSTATE==0) {
 				SUBSTATE=1;
 				currently_selecting=0;
@@ -1123,7 +1123,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 			if (!old_keyboard[DOWN_KEY] && keyboard[DOWN_KEY]) {
 				STATE=4;
 				SUBSTATE=1;
-				/* Restaurar la m�sica de juego normal: */ 
+				/* Restaurar la m�sica de juego normal: */ 
 				char tmp[80],tmp2[80];
 				Sound_release_music();
 				sprintf(tmp2,"entering");
@@ -1181,8 +1181,8 @@ void GameCycle(BYTE *screen,int dx,int dy)
 
 			{
 				char tmp[80];
-				if (map==0) sprintf(tmp,"CASTLE !");
-					   else sprintf(tmp,"WORLD %i !",map);
+				if (map==0) sprintf(tmp,"城堡 !");
+					   else sprintf(tmp,"世界 %i !",map);
 				
 				tile_print(tmp,TILE_SIZE_X*16,TILE_SIZE_Y*12,screen,dx,dy);
 			}
@@ -1285,51 +1285,51 @@ void GameCycle(BYTE *screen,int dx,int dy)
 				tmp[0]=0;
 
 				if (SUBSTATE>=0) {
-					tile_print("PRESS A KEY FOR UP:",TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,dx,dy);
+					tile_print("请按 上 方向的按键:",TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,dx,dy);
 				} /* if */ 
 				if (SUBSTATE>=1) { 
 					sprintf(tmp,SDL_GetKeyName((SDLKey)UP_KEY));
 					tile_print(strupr(tmp),TILE_SIZE_X*26,TILE_SIZE_Y*2,screen,dx,dy);
-					tile_print("PRESS A KEY FOR DOWN:",TILE_SIZE_X*2,TILE_SIZE_Y*4,screen,dx,dy);
+					tile_print("请按 下 方向的按键:",TILE_SIZE_X*2,TILE_SIZE_Y*4,screen,dx,dy);
 				} /* if */ 
 				if (SUBSTATE>=2) { 
 					sprintf(tmp,SDL_GetKeyName((SDLKey)DOWN_KEY));
 					tile_print(strupr(tmp),TILE_SIZE_X*26,TILE_SIZE_Y*4,screen,dx,dy);
-					tile_print("PRESS A KEY FOR LEFT:",TILE_SIZE_X*2,TILE_SIZE_Y*6,screen,dx,dy);
+					tile_print("请按 左 方向的按键:",TILE_SIZE_X*2,TILE_SIZE_Y*6,screen,dx,dy);
 				} /* if */ 
 				if (SUBSTATE>=3) {  
 					sprintf(tmp,SDL_GetKeyName((SDLKey)LEFT_KEY));
 					tile_print(strupr(tmp),TILE_SIZE_X*26,TILE_SIZE_Y*6,screen,dx,dy);
-					tile_print("PRESS A KEY FOR RIGHT:",TILE_SIZE_X*2,TILE_SIZE_Y*8,screen,dx,dy);
+					tile_print("请按 右 方向的按键:",TILE_SIZE_X*2,TILE_SIZE_Y*8,screen,dx,dy);
 				} /* if */ 
 				if (SUBSTATE>=4) { 
 					sprintf(tmp,SDL_GetKeyName((SDLKey)RIGHT_KEY));
 					tile_print(strupr(tmp),TILE_SIZE_X*26,TILE_SIZE_Y*8,screen,dx,dy);
-					tile_print("PRESS A KEY FOR SWORD:",TILE_SIZE_X*2,TILE_SIZE_Y*10,screen,dx,dy);
+					tile_print("请按 挥剑 的按键:",TILE_SIZE_X*2,TILE_SIZE_Y*10,screen,dx,dy);
 				} /* if */ 
 				if (SUBSTATE>=5) { 
 					sprintf(tmp,SDL_GetKeyName((SDLKey)SWORD_KEY));
 					tile_print(strupr(tmp),TILE_SIZE_X*26,TILE_SIZE_Y*10,screen,dx,dy);
-					tile_print("PRESS A KEY FOR WEAPON:",TILE_SIZE_X*2,TILE_SIZE_Y*12,screen,dx,dy);
+					tile_print("请按 副武器 的按键:",TILE_SIZE_X*2,TILE_SIZE_Y*12,screen,dx,dy);
 				} /* if */ 
 				if (SUBSTATE>=6) { 
 					sprintf(tmp,SDL_GetKeyName((SDLKey)WEAPON_KEY));
 					tile_print(strupr(tmp),TILE_SIZE_X*26,TILE_SIZE_Y*12,screen,dx,dy);
-					tile_print("PRESS A KEY FOR ITEM:",TILE_SIZE_X*2,TILE_SIZE_Y*14,screen,dx,dy);
+					tile_print("请按 道具 的按键:",TILE_SIZE_X*2,TILE_SIZE_Y*14,screen,dx,dy);
 				} /* if */ 
 				if (SUBSTATE>=7) {
 					sprintf(tmp,SDL_GetKeyName((SDLKey)ITEM_KEY));
 					tile_print(strupr(tmp),TILE_SIZE_X*26,TILE_SIZE_Y*14,screen,dx,dy);
-					tile_print("PRESS A KEY FOR PAUSE:",TILE_SIZE_X*2,TILE_SIZE_Y*16,screen,dx,dy);
+					tile_print("请按 暂停 的按键:",TILE_SIZE_X*2,TILE_SIZE_Y*16,screen,dx,dy);
 				} /* if */ 
 				if (SUBSTATE>=8) { 
 					sprintf(tmp,SDL_GetKeyName((SDLKey)PAUSE_KEY));
 					tile_print(strupr(tmp),TILE_SIZE_X*26,TILE_SIZE_Y*16,screen,dx,dy);
 				} /* if */ 
 
-				tile_print("TO GO TO THE TITLE SCREEN PRESS:  ESC",TILE_SIZE_X*2,TILE_SIZE_Y*18,screen,dx,dy);
-				tile_print("TO EXIT THE GAME PRESS:   F12/APPLE+Q",TILE_SIZE_X*2,TILE_SIZE_Y*19,screen,dx,dy);
-				tile_print("TO CHANGE THE ZOOM:         PGUP:PGDN",TILE_SIZE_X*2,TILE_SIZE_Y*20,screen,dx,dy);
+				tile_print("返回标题画面:  ESC",TILE_SIZE_X*2,TILE_SIZE_Y*18,screen,dx,dy);
+				tile_print("退出游戏:  F12/APPLE+Q",TILE_SIZE_X*2,TILE_SIZE_Y*19,screen,dx,dy);
+				tile_print("调整画面缩放:  PGUP:PGDN",TILE_SIZE_X*2,TILE_SIZE_Y*20,screen,dx,dy);
 
 				found=false;
 				for(i=0;!found && i<SDLK_LAST;i++) {
@@ -1405,17 +1405,17 @@ void GameCycle(BYTE *screen,int dx,int dy)
 					} /* if */ 
 					if (!live_character[0] &&
 						 live_character[1]) {
-						tile_print("POPOLON OUT",TILE_SIZE_X*14,TILE_SIZE_Y*12,screen,dx,dy);
+						tile_print("波波龙 倒下了",TILE_SIZE_X*14,TILE_SIZE_Y*12,screen,dx,dy);
 					} /* if */ 
 					if (!live_character[1] &&
 						 live_character[0]) {
-						tile_print("APHRODITE OUT",TILE_SIZE_X*13,TILE_SIZE_Y*12,screen,dx,dy);
+						tile_print("阿佛洛狄忒 倒下了",TILE_SIZE_X*13,TILE_SIZE_Y*12,screen,dx,dy);
 					} /* if */ 
 					if (!live_character[1] &&
 						!live_character[0]) {
-						tile_print("GAME OVER",TILE_SIZE_X*15,TILE_SIZE_Y*12,screen,dx,dy);
+						tile_print("游戏结束",TILE_SIZE_X*15,TILE_SIZE_Y*12,screen,dx,dy);
 						if (ZEUS_password && !ZEUS_used) {
-							tile_print("F5 CONTINUE",TILE_SIZE_X*14,TILE_SIZE_Y*14,screen,dx,dy);
+							tile_print("F5 继续",TILE_SIZE_X*14,TILE_SIZE_Y*14,screen,dx,dy);
 							if (keyboard[SDLK_F5] && !old_keyboard[SDLK_F5]) {
 								ZEUS_used=true;
 							} /* if */ 
@@ -1455,7 +1455,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 						int tmp_x,tmp_y,heur,act_heur;
 						int colision=T_WALL|T_LADDER_WALL|T_DOOR_WALL;
 
-						/* Reinicializar la habitaci�n: */ 
+						/* Reinicializar la habitaci�n: */ 
 						HP_filter(map_x,map_y);
 						loadroom(map,map_x,map_y);
 						HP_restore(map_x,map_y);
@@ -1464,7 +1464,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 						drawmap(screen,dx,dy,1);
 						memset(screen,0,dx*dy);
 
-						/* Calcular la nueva posici�n del personaje en el mapa: */ 
+						/* Calcular la nueva posici�n del personaje en el mapa: */ 
 						character=1-character;
 						tmp_x=8;
 						tmp_y=4;
@@ -1659,13 +1659,13 @@ void GameCycle(BYTE *screen,int dx,int dy)
 				int xpos[16]={10,11,12,13,15,16,17,18,20,21,22,23,25,26,27,28};
 				int x,y;
 
-				/* Entrando c�digo!!!!: */ 
+				/* Entrando c�digo!!!!: */ 
 				memset(screen,0,dx*dy);
-				tile_print("h F5 TO F9",TILE_SIZE_X*9,TILE_SIZE_Y*2,screen,dx,dy);
+				tile_print("h F5 至 F9",TILE_SIZE_X*9,TILE_SIZE_Y*2,screen,dx,dy);
 
-				tile_print("ENTER THE SECRET",TILE_SIZE_X*9,TILE_SIZE_Y*4,screen,dx,dy);
-				tile_print("CODE AND PRESS",TILE_SIZE_X*9,TILE_SIZE_Y*5,screen,dx,dy);
-				tile_print("RETURN KEY.",TILE_SIZE_X*9,TILE_SIZE_Y*6,screen,dx,dy);
+				tile_print("请输入密码,",TILE_SIZE_X*9,TILE_SIZE_Y*4,screen,dx,dy);
+				tile_print("然后按下",TILE_SIZE_X*9,TILE_SIZE_Y*5,screen,dx,dy);
+				tile_print("回车键.",TILE_SIZE_X*9,TILE_SIZE_Y*6,screen,dx,dy);
 
 				buf[0]=password[0]; buf[1]=password[1]; buf[2]=password[2]; buf[3]=password[3];
 				buf[5]=password[4]; buf[6]=password[5]; buf[7]=password[6]; buf[8]=password[7];
@@ -1879,16 +1879,16 @@ void GameCycle(BYTE *screen,int dx,int dy)
 				} /* if */ 
 
 				if (SUBSTATE==1) {
-					tile_print("THAT IS THE WRONG",TILE_SIZE_X*9,TILE_SIZE_Y*17,screen,dx,dy);
-					tile_print("CODE",TILE_SIZE_X*9,TILE_SIZE_Y*19,screen,dx,dy);
+					tile_print("密码错误,",TILE_SIZE_X*9,TILE_SIZE_Y*17,screen,dx,dy);
+					tile_print("请重新输入.",TILE_SIZE_X*9,TILE_SIZE_Y*19,screen,dx,dy);
 					if (!old_keyboard[SDLK_RETURN] && keyboard[SDLK_RETURN]) SUBSTATE=0;
 				} /* if */ 
 				if (SUBSTATE>=2) {
-					tile_print("MY MEMORY HAS BEEN",TILE_SIZE_X*9,TILE_SIZE_Y*17,screen,dx,dy);
-					tile_print("BROUGHT BACK!",TILE_SIZE_X*9,TILE_SIZE_Y*18,screen,dx,dy);
-					tile_print("DEFEAT GALIOUS AND",TILE_SIZE_X*9,TILE_SIZE_Y*19,screen,dx,dy);
-					tile_print("SAVE PAMPERSE AS",TILE_SIZE_X*9,TILE_SIZE_Y*20,screen,dx,dy);
-					tile_print("SOON AS POSSIBLE! GO!",TILE_SIZE_X*9,TILE_SIZE_Y*21,screen,dx,dy);
+					tile_print("我的记忆已经",TILE_SIZE_X*9,TILE_SIZE_Y*17,screen,dx,dy);
+					tile_print("恢复了!",TILE_SIZE_X*9,TILE_SIZE_Y*18,screen,dx,dy);
+					tile_print("快去打败加利奥斯,",TILE_SIZE_X*9,TILE_SIZE_Y*19,screen,dx,dy);
+					tile_print("救出潘珀丝,",TILE_SIZE_X*9,TILE_SIZE_Y*20,screen,dx,dy);
+					tile_print("刻不容缓!出发!",TILE_SIZE_X*9,TILE_SIZE_Y*21,screen,dx,dy);
 					SUBSTATE++;
 
 					if (SUBSTATE>66) {
@@ -1923,13 +1923,13 @@ void GameCycle(BYTE *screen,int dx,int dy)
 				/* Developers entry code: */ 
 				memset(screen,0,dx*dy);
 
-				tile_print("START ROOM:",TILE_SIZE_X*9,TILE_SIZE_Y*2,screen,dx,dy);
+				tile_print("起始房间:",TILE_SIZE_X*9,TILE_SIZE_Y*2,screen,dx,dy);
 	
-				sprintf(tmp,"ROOM X: %.2i",developer_start_x);			
+				sprintf(tmp,"房间 X: %.2i",developer_start_x);			
 				tile_print(tmp,TILE_SIZE_X*9,TILE_SIZE_Y*4,screen,dx,dy);
-				sprintf(tmp,"ROOM Y: %.2i",developer_start_y);			
+				sprintf(tmp,"房间 Y: %.2i",developer_start_y);			
 				tile_print(tmp,TILE_SIZE_X*9,TILE_SIZE_Y*5,screen,dx,dy);
-				sprintf(tmp,"MAP: %.2i",developer_start_map);			
+				sprintf(tmp,"地图: %.2i",developer_start_map);			
 				tile_print(tmp,TILE_SIZE_X*9,TILE_SIZE_Y*6,screen,dx,dy);
 
 				if (keyboard[UP_KEY] && !old_keyboard[UP_KEY]) {
@@ -1956,7 +1956,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 														developer_start_y);
 				fp=f1open(filename,"r",GAMEDATA);
 				if (fp!=0) {
-					tile_print("PRESS SPACE TO START",TILE_SIZE_X*9,TILE_SIZE_Y*8,screen,dx,dy);
+					tile_print("按空格键开始",TILE_SIZE_X*9,TILE_SIZE_Y*8,screen,dx,dy);
 					if (keyboard[SDLK_SPACE] && !old_keyboard[SDLK_SPACE]) {
 						strcpy(password,"UR3QUR5FUG4F123NUL7WHUD4VT7WHUD4VYTFUR3FURS76");
 						STATE=3;
@@ -1964,7 +1964,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 					} /* if */ 
 					fclose(fp);
 				} else {
-					tile_print("NOT VALID ROOM",TILE_SIZE_X*9,TILE_SIZE_Y*8,screen,dx,dy);
+					tile_print("无效的房间",TILE_SIZE_X*9,TILE_SIZE_Y*8,screen,dx,dy);
 				} /* if */ 
 			}
 			break;
@@ -1984,18 +1984,18 @@ void GameCycle(BYTE *screen,int dx,int dy)
 				int i;
 				int y=0,tmpy;
 				char *text[12]={
-					"           STORY",
-					"POPOLON WENT INTO MT.ATOS TO",
-					"RESCUE APHRODITE KIDNAPPED",
-					"BY HUDNOS. BUT IT WAS A TRAP",
-					"MADE BY GALIOUS. HE ATTACKED",
-					"THE CASTLE DURING POPOLON'S",
-					"ABSENCE AND ALSO KIDNAPPED",
-					"AND IMPRISONED A BABY FROM",
-					"THE HEAVEN WHO WAS SUPPOSED",
-					"TO BE BORN TO POPOLON AND",
-					"APHRODITE SEVERAL YEARS",
-					"LATER..."};
+					"        故事",
+					"波波龙进入阿托斯山,",
+					"去营救被哈德诺斯",
+					"掳走的阿佛洛狄忒.",
+					"然而这是加利奥斯",
+					"设下的圈套.他趁",
+					"波波龙不在时袭击了",
+					"城堡,还掳走并囚禁了",
+					"一个天界的婴儿,",
+					"那是若干年后本应",
+					"降临在波波龙与",
+					"阿佛洛狄忒之间的孩子..."};
 
 				if (SUBSTATE==0) {
 					/* musica: */ 
@@ -2162,18 +2162,18 @@ void GameCycle(BYTE *screen,int dx,int dy)
 				int i;
 				int y=0,tmpy;
 				char *text[68]={
-					"          EPILOGUE",
-					"THANKS TO YOU,THE BABY WAS",
-					"RESCUED SAFELY.THE KINGDOM",
-					"TOOK BACK PACE AND VIGOR.",
-					"POPOLON WAS AWARDED THE",
-					"CROWN FOR HIS ACHIEVEMENT.IT",
-					"WAS DECIDED THAT HE PROTECT",
-					"THE KINGDOM WITH APHRODITE",
-					"AS HIS WIFE FOR THE REST OF",
-					"THEIR LIVES.THIS LEGEND WILL",
-					"BE TOLD AGAIN WHEN THEY ARE",
-					"APT TO LOSE BELIEF IN LOVE.",
+					"        尾声",
+					"多亏了你,宝宝",
+					"平安获救.王国",
+					"恢复了安宁与活力.",
+					"波波龙因功绩",
+					"被授予王冠,并",
+					"决定与阿佛洛狄忒",
+					"结为夫妻,终生",
+					"共同守护这个王国.",
+					"当人们快要失去",
+					"对爱的信念时,",
+					"这段传说将被再次传颂.",
 					"",
 					"",
 					"",
@@ -2182,12 +2182,12 @@ void GameCycle(BYTE *screen,int dx,int dy)
 					"",
 					"",
 					"",
-					"       ORIGINAL  STAFF",
+					"      原版制作人员",
 					"",
-					"       MAIN PROGRAMMER",
+					"       主程序",
 					"          Y.HARUKI",
 					"",
-					"       SUB  PROGRAMMER",
+					"       程序",
 					"           I.AKADA",
 					"           M.OZAWA",
 					"            T.OKA",
@@ -2195,41 +2195,41 @@ void GameCycle(BYTE *screen,int dx,int dy)
 					"           K.OZAWA",
 					"         S.YOSHINAWA",
 					"",
-					"      GRAPHIC DESIGNER",
+					"      美术设计",
 					"          R.SHOGAKI",
 					"         C.TANIGAKI",
 					"          T.MIYOSHI",
 					"         K.SHIRAKAGI",
 					"",
-					"       SOUND  CREATOR",
+					"      音乐制作",
 					"          K.UEHARA",
 					"",
 					"",
-					"    PLANNER AND DIRECTOR",
+					"     策划与导演",
 					"          R.SHOGAKI",
 					"",
 					"",
 					"",
 					"",
-					"   WE PROMISE TO CONTINUE",
-					"   SENDING ROMANTIC GAME",
-					"   MESSAGES.",
+					"  我们承诺会继续",
+					"  传递浪漫的游戏",
+					"  讯息.",
 					"",
-					"   THANK YOU VERY MUCH",
-					"   FOR YOUR JOINING IN",
-					"   THIS STORY.",
-					"",
-					"",
+					"  衷心感谢你",
+					"  参与这段",
+					"  故事.",
 					"",
 					"",
 					"",
 					"",
 					"",
-					"    PRESENTED BY KONAMI",
-					"    ORIGINALLY AT  1987",
 					"",
-					"    REMAKE PRESENTED BY ",
-					"   SANTI ONTA�ON AT 2002"};
+					"",
+					"   KONAMI 出品",
+					"   原版发行于 1987 年",
+					"",
+					"   重制版由",
+					"  SANTI ONTANON 于 2002 年献上"};
 
 
 				if (SUBSTATE<(512+27*TILE_SIZE_Y)) y=27*TILE_SIZE_Y-(SUBSTATE-512);
@@ -2265,15 +2265,15 @@ void GameCycle(BYTE *screen,int dx,int dy)
 				B_rectangle(screen,TILE_SIZE_X*10,TILE_SIZE_Y*5+MENUOPTION*TILE_SIZE_Y*2,
 								   TILE_SIZE_X*19,TILE_SIZE_Y,dx,47);
 
-				tile_print("OPTIONS MENU",TILE_SIZE_X*14,TILE_SIZE_Y*2,screen,dx,dy);
-				tile_print("QUIT GAME",TILE_SIZE_X*15,TILE_SIZE_Y*5,screen,dx,dy);
-				sprintf(tmp,"MUSIC VOLUME: %.3i",(100*music_volume)/127);
+				tile_print("选项菜单",TILE_SIZE_X*14,TILE_SIZE_Y*2,screen,dx,dy);
+				tile_print("退出游戏",TILE_SIZE_X*15,TILE_SIZE_Y*5,screen,dx,dy);
+				sprintf(tmp,"音乐音量: %.3i",(100*music_volume)/127);
 				tile_print(tmp,TILE_SIZE_X*11,TILE_SIZE_Y*7,screen,dx,dy);
-				sprintf(tmp,"SFX VOLUME: %.3i",(100*sfx_volume)/127);
+				sprintf(tmp,"音效音量: %.3i",(100*sfx_volume)/127);
 				tile_print(tmp,TILE_SIZE_X*12,TILE_SIZE_Y*9,screen,dx,dy);
 
-				if (map==0) sprintf(tmp,"CASTLE    %s%i",letter[map_x],map_y+1);
-					   else sprintf(tmp,"WORLD %.2i  %s%i",map,letter[map_x],map_y+1);
+				if (map==0) sprintf(tmp,"城堡    %s%i",letter[map_x],map_y+1);
+					   else sprintf(tmp,"世界 %.2i  %s%i",map,letter[map_x],map_y+1);
 				tile_print(tmp,TILE_SIZE_X*13,TILE_SIZE_Y*12,screen,dx,dy);
 
 				if (keyboard[SDLK_ESCAPE] && !old_keyboard[SDLK_ESCAPE]) {

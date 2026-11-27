@@ -24,7 +24,7 @@ extern int n_g_paths,act_g_path;
 extern char *g_path;
 
 /* Gráficos: */ 
-extern Bitmap *konami_bmp,*menu_bmp,*tiles_bmp,*tiles2_bmp,*enemy_bmp,*enemy2_bmp,*final_bmp;
+extern Bitmap *konami_bmp,*menu_bmp,*tiles_bmp,*tiles2_bmp,*enemy_bmp,*enemy2_bmp,*final_bmp,*cjkfont_bmp;
 extern int n_tiles;
 extern CTile **tiles;
 
@@ -134,6 +134,7 @@ void ReloadGraphics(int dx,int dy)
 	enemy_bmp=load_bitmap("enemy.pcx");
 	enemy2_bmp=load_bitmap("enemy2.pcx");
 	final_bmp=load_bitmap("final.pcx");
+	cjkfont_bmp=load_bitmap("cjkfont.pcx");
 
 	if (konami_bmp==0 ||
 		menu_bmp==0 ||
@@ -141,7 +142,8 @@ void ReloadGraphics(int dx,int dy)
 		tiles2_bmp==0 ||
 		enemy_bmp==0 ||
 		enemy2_bmp==0 ||
-		final_bmp==0) {
+		final_bmp==0 ||
+		cjkfont_bmp==0) {
 		fprintf(stderr,"ERROR: some image buffers cannot be created!\n");
 		return;
 	} /* if */ 
@@ -152,7 +154,8 @@ void ReloadGraphics(int dx,int dy)
 		tiles2_bmp->get_image()==0 ||
 		enemy_bmp->get_image()==0 ||
 		enemy2_bmp->get_image()==0 ||
-		final_bmp->get_image()==0) {
+		final_bmp->get_image()==0 ||
+		cjkfont_bmp->get_image()==0) {
 		fprintf(stderr,"ERROR: some graphic files cannot be found!\n");
 		return;
 	} /* if */ 

@@ -28,7 +28,7 @@ extern int n_s_paths,act_s_path;
 extern char *s_path;
 
 /* Gr·ficos: */ 
-extern Bitmap *konami_bmp,*menu_bmp,*tiles_bmp,*tiles2_bmp,*enemy_bmp,*enemy2_bmp,*final_bmp;
+extern Bitmap *konami_bmp,*menu_bmp,*tiles_bmp,*tiles2_bmp,*enemy_bmp,*enemy2_bmp,*final_bmp,*cjkfont_bmp;
 extern int n_tiles;
 extern CTile **tiles;
 extern SDL_Surface *screen;
@@ -218,6 +218,8 @@ void ReleaseGraphics(void)
 	konami_bmp=0;
 	delete final_bmp;
 	final_bmp=0;
+	delete cjkfont_bmp;
+	cjkfont_bmp=0;
 
 } /* ReleaseGraphics */ 
 
@@ -1576,9 +1578,9 @@ void drawstats(BYTE *screen,int dx,int dy)
 
 	/* Mapa: */ 
 	if (map==0) {
-		tile_print("CASTLE",3*TILE_SIZE_X+GAME_VIEW_X,3*TILE_SIZE_Y,screen,dx,dy);
+		tile_print("城堡",3*TILE_SIZE_X+GAME_VIEW_X,3*TILE_SIZE_Y,screen,dx,dy);
 	} else {
-		sprintf(tmp,"WORLD %i",map);
+		sprintf(tmp,"世界 %i",map);
 		tile_print(tmp,3*TILE_SIZE_X+GAME_VIEW_X,3*TILE_SIZE_Y,screen,dx,dy);
 	} /* if */ 
 
@@ -1624,36 +1626,85 @@ void drawstats(BYTE *screen,int dx,int dy)
 } /* drawstats */ 
 
 
+#include "cjkfont.h"
+
+/* UTF-8 decoding + CJK glyph lookup for Chinese text rendering: */
+
+static int utf8_decode_char(char *s,unsigned short *cp)
+{
+	unsigned char c=(unsigned char)s[0];
+
+	if (c<0x80) {*cp=c;return 1;}
+	if ((c&0xE0)==0xC0 && (s[1]&0xC0)==0x80) {
+		*cp=((c&0x1F)<<6)|(s[1]&0x3F);
+		return 2;
+	} /* if */
+	if ((c&0xF0)==0xE0 && (s[1]&0xC0)==0x80 && (s[2]&0xC0)==0x80) {
+		*cp=((c&0x0F)<<12)|((s[1]&0x3F)<<6)|(s[2]&0x3F);
+		return 3;
+	} /* if */
+	/* Invalid sequence: treat as one unprintable byte (legacy behaviour) */
+	*cp=0;
+	return 1;
+} /* utf8_decode_char */
+
+static int cjk_lookup_glyph(unsigned short cp)
+{
+	int lo=0,hi=CJK_FONT_COUNT-1;
+
+	while(lo<=hi) {
+		int mid=(lo+hi)/2;
+		if (cjk_font_table[mid]==cp) return mid;
+		if (cjk_font_table[mid]<cp) lo=mid+1;
+						    else hi=mid-1;
+	} /* while */
+	return -1;
+} /* cjk_lookup_glyph */
+
 void tile_print(char *str,int x,int y,BYTE *screen,int dx,int dy)
 {
 	int i;
+	int xx=x;
 
 	for(i=0;str[i]!=0;i++) {
+		if ((str[i]&0x80)!=0) {
+			unsigned short cjk_cp;
+			int cjk_len=utf8_decode_char(str+i,&cjk_cp);
+			if (cjk_len>1) {
+				int cjk_gi=cjk_lookup_glyph(cjk_cp);
+				if (cjk_gi>=0 && cjkfont_bmp!=0)
+					cjkfont_bmp->draw_sprite((cjk_gi%CJK_FONT_COLS)*TILE_SIZE_X,(cjk_gi/CJK_FONT_COLS)*TILE_SIZE_Y,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+				i+=cjk_len-1;
+				xx+=TILE_SIZE_X;
+				continue;
+			} /* if */
+		} /* if */
 		if (str[i]>='A' && str[i]<='Z') {
-			tiles_bmp->draw_sprite((str[i]-'A')*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+			tiles_bmp->draw_sprite((str[i]-'A')*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
 		} /* if */ 
 		if (str[i]>='0' && str[i]<='9') {
-			tiles_bmp->draw_sprite((26+str[i]-'0')*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+			tiles_bmp->draw_sprite((26+str[i]-'0')*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
 		} /* if */ 
-		if (str[i]=='[') tiles_bmp->draw_sprite(36*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]==']') tiles_bmp->draw_sprite(37*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]==':') tiles_bmp->draw_sprite(38*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='\\') tiles_bmp->draw_sprite(39*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='!') tiles_bmp->draw_sprite(0,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='?') tiles_bmp->draw_sprite(2*TILE_SIZE_X,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]==',') tiles_bmp->draw_sprite(3*TILE_SIZE_X,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='.') tiles_bmp->draw_sprite(4*TILE_SIZE_X,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='\'') tiles_bmp->draw_sprite(0,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='-') tiles_bmp->draw_sprite(TILE_SIZE_X,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='[') tiles_bmp->draw_sprite(36*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]==']') tiles_bmp->draw_sprite(37*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]==':') tiles_bmp->draw_sprite(38*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='\\') tiles_bmp->draw_sprite(39*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='!') tiles_bmp->draw_sprite(0,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='?') tiles_bmp->draw_sprite(2*TILE_SIZE_X,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]==',') tiles_bmp->draw_sprite(3*TILE_SIZE_X,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='.') tiles_bmp->draw_sprite(4*TILE_SIZE_X,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='\'') tiles_bmp->draw_sprite(0,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='-') tiles_bmp->draw_sprite(TILE_SIZE_X,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
 		/* Graphical symbols */ 
-		if (str[i]=='a') tiles_bmp->draw_sprite(21*TILE_SIZE_X,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='b') tiles_bmp->draw_sprite(22*TILE_SIZE_X,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='c') tiles_bmp->draw_sprite(23*TILE_SIZE_X,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='d') tiles_bmp->draw_sprite(21*TILE_SIZE_X,TILE_SIZE_Y*23,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='e') tiles_bmp->draw_sprite(22*TILE_SIZE_X,TILE_SIZE_Y*23,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='f') tiles_bmp->draw_sprite(21*TILE_SIZE_X,TILE_SIZE_Y*24,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='g') tiles_bmp->draw_sprite(22*TILE_SIZE_X,TILE_SIZE_Y*24,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='h') tiles_bmp->draw_sprite(5*TILE_SIZE_X,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='a') tiles_bmp->draw_sprite(21*TILE_SIZE_X,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='b') tiles_bmp->draw_sprite(22*TILE_SIZE_X,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='c') tiles_bmp->draw_sprite(23*TILE_SIZE_X,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='d') tiles_bmp->draw_sprite(21*TILE_SIZE_X,TILE_SIZE_Y*23,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='e') tiles_bmp->draw_sprite(22*TILE_SIZE_X,TILE_SIZE_Y*23,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='f') tiles_bmp->draw_sprite(21*TILE_SIZE_X,TILE_SIZE_Y*24,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='g') tiles_bmp->draw_sprite(22*TILE_SIZE_X,TILE_SIZE_Y*24,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='h') tiles_bmp->draw_sprite(5*TILE_SIZE_X,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		xx+=TILE_SIZE_X;
 	} /* for */ 
 } /* tile_print */ 
 
@@ -1661,34 +1712,48 @@ void tile_print(char *str,int x,int y,BYTE *screen,int dx,int dy)
 void tile_print2(char *str,int x,int y,BYTE *screen,int dx,int dy)
 {
 	int i;
+	int xx=x;
 
 	for(i=0;str[i]!=0;i++) {
-		B_rectangle(screen,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,dx,0);
+		B_rectangle(screen,xx,y,TILE_SIZE_X,TILE_SIZE_Y,dx,0);
+		if ((str[i]&0x80)!=0) {
+			unsigned short cjk_cp;
+			int cjk_len=utf8_decode_char(str+i,&cjk_cp);
+			if (cjk_len>1) {
+				int cjk_gi=cjk_lookup_glyph(cjk_cp);
+				if (cjk_gi>=0 && cjkfont_bmp!=0)
+					cjkfont_bmp->draw_sprite((cjk_gi%CJK_FONT_COLS)*TILE_SIZE_X,(cjk_gi/CJK_FONT_COLS)*TILE_SIZE_Y,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+				i+=cjk_len-1;
+				xx+=TILE_SIZE_X;
+				continue;
+			} /* if */
+		} /* if */
 		if (str[i]>='A' && str[i]<='Z') {
-			tiles_bmp->draw_sprite((str[i]-'A')*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+			tiles_bmp->draw_sprite((str[i]-'A')*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
 		} /* if */ 
 		if (str[i]>='0' && str[i]<='9') {
-			tiles_bmp->draw_sprite((26+str[i]-'0')*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+			tiles_bmp->draw_sprite((26+str[i]-'0')*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
 		} /* if */ 
-		if (str[i]=='[') tiles_bmp->draw_sprite(36*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]==']') tiles_bmp->draw_sprite(37*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]==':') tiles_bmp->draw_sprite(38*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='\\') tiles_bmp->draw_sprite(39*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='!') tiles_bmp->draw_sprite(0,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='?') tiles_bmp->draw_sprite(2*TILE_SIZE_X,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]==',') tiles_bmp->draw_sprite(3*TILE_SIZE_X,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='.') tiles_bmp->draw_sprite(4*TILE_SIZE_X,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='\'') tiles_bmp->draw_sprite(0,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='-') tiles_bmp->draw_sprite(TILE_SIZE_X,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='[') tiles_bmp->draw_sprite(36*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]==']') tiles_bmp->draw_sprite(37*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]==':') tiles_bmp->draw_sprite(38*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='\\') tiles_bmp->draw_sprite(39*TILE_SIZE_X,TILE_SIZE_Y*12,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='!') tiles_bmp->draw_sprite(0,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='?') tiles_bmp->draw_sprite(2*TILE_SIZE_X,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]==',') tiles_bmp->draw_sprite(3*TILE_SIZE_X,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='.') tiles_bmp->draw_sprite(4*TILE_SIZE_X,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='\'') tiles_bmp->draw_sprite(0,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='-') tiles_bmp->draw_sprite(TILE_SIZE_X,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
 		/* Graphical symbols: */ 
-		if (str[i]=='a') tiles_bmp->draw_sprite(21*TILE_SIZE_X,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='b') tiles_bmp->draw_sprite(22*TILE_SIZE_X,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='c') tiles_bmp->draw_sprite(23*TILE_SIZE_X,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='d') tiles_bmp->draw_sprite(21*TILE_SIZE_X,TILE_SIZE_Y*23,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='e') tiles_bmp->draw_sprite(22*TILE_SIZE_X,TILE_SIZE_Y*23,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='f') tiles_bmp->draw_sprite(21*TILE_SIZE_X,TILE_SIZE_Y*24,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='g') tiles_bmp->draw_sprite(22*TILE_SIZE_X,TILE_SIZE_Y*24,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
-		if (str[i]=='h') tiles_bmp->draw_sprite(5*TILE_SIZE_X,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,x+i*TILE_SIZE_X,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='a') tiles_bmp->draw_sprite(21*TILE_SIZE_X,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='b') tiles_bmp->draw_sprite(22*TILE_SIZE_X,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='c') tiles_bmp->draw_sprite(23*TILE_SIZE_X,TILE_SIZE_Y*22,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='d') tiles_bmp->draw_sprite(21*TILE_SIZE_X,TILE_SIZE_Y*23,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='e') tiles_bmp->draw_sprite(22*TILE_SIZE_X,TILE_SIZE_Y*23,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='f') tiles_bmp->draw_sprite(21*TILE_SIZE_X,TILE_SIZE_Y*24,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='g') tiles_bmp->draw_sprite(22*TILE_SIZE_X,TILE_SIZE_Y*24,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		if (str[i]=='h') tiles_bmp->draw_sprite(5*TILE_SIZE_X,TILE_SIZE_Y*21,TILE_SIZE_X,TILE_SIZE_Y,xx,y,TILE_SIZE_X,TILE_SIZE_Y,screen,dx,dy,dx);
+		xx+=TILE_SIZE_X;
 	} /* for */ 
 } /* tile_print2 */ 
 

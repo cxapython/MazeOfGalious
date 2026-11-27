@@ -241,9 +241,9 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 
 	if (map==0 && map_x==5 && map_y==9) {
 		/* DEMETER */ 
-		tile_print("h F5 TO F9",TILE_SIZE_X*6,TILE_SIZE_Y*21,screen,dx,dy);
+		tile_print("h F5 至 F9",TILE_SIZE_X*6,TILE_SIZE_Y*21,screen,dx,dy);
 
-		tile_print("DEMETER",TILE_SIZE_X*17,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("得墨忒耳",TILE_SIZE_X*18,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[154]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
@@ -277,11 +277,11 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 		} /* if */ 
 
 		if (passage_state==0) {
-			tile_print("YOU WANT THE SECRET",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("CODE TO WAKEN",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
-			tile_print("MY MEMORY KEEP THE",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
-			tile_print("RECORDS ABOUT YOU?",TILE_SIZE_X*10,TILE_SIZE_Y*12,screen,dx,dy);
-			tile_print("   YES         NO",TILE_SIZE_X*10,TILE_SIZE_Y*13,screen,dx,dy);
+			tile_print("你想要唤醒",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("我记忆的密码,",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("为你保存记录",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
+			tile_print("吗?",TILE_SIZE_X*10,TILE_SIZE_Y*12,screen,dx,dy);
+			tile_print("   是           否",TILE_SIZE_X*10,TILE_SIZE_Y*13,screen,dx,dy);
 			if (currently_selecting==0) {
 				tiles[152]->
 					draw(GAME_VIEW_X+9*TILE_SIZE_X,GAME_VIEW_Y+12*TILE_SIZE_Y,
@@ -311,8 +311,8 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 			} /* if */ 
 		} /* if */ 
 		if (passage_state==1) {
-			tile_print("RESCUE THE BABY AS ",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("SOON AS POSSIBLE",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("请尽快救出",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("宝宝.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} /* if */ 
 		if (passage_state==2) {
 			char passwd[48];
@@ -342,8 +342,8 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 			buf[19]=0;
 			tile_print(buf,TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
 
-			tile_print("DID YOU GET THEM?",TILE_SIZE_X*10,TILE_SIZE_Y*12,screen,dx,dy);
-			tile_print("   YES",TILE_SIZE_X*10,TILE_SIZE_Y*13,screen,dx,dy);
+			tile_print("记下来了吗?",TILE_SIZE_X*10,TILE_SIZE_Y*12,screen,dx,dy);
+			tile_print("   是",TILE_SIZE_X*10,TILE_SIZE_Y*13,screen,dx,dy);
 			tiles[152]->
 				draw(GAME_VIEW_X+9*TILE_SIZE_X,GAME_VIEW_Y+12*TILE_SIZE_Y,
 					TILE_SIZE_X,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
@@ -352,7 +352,7 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 			} /* if */ 
 		} /* if */ 
 		if (passage_state==3) {
-			tile_print("SEE YOU AGAIN",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("后会有期",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
 		} /* if */ 
 
 	} /* if */ 
@@ -361,17 +361,17 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 		int price[3]={20,30,20};
 
 		/* ARES */ 
-		tile_print("ARES",TILE_SIZE_X*18,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("阿瑞斯",TILE_SIZE_X*19,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[153]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
 		if (passage_state==0) {
-			tile_print("YOU CAN BUY SOME OF",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("MY TREASURE",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("你可以购买",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("我的宝物.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} else {
-			tile_print("COINS ARE NOT",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("ENOUGH.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("金币",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("不足.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} /* if */ 
 		if (shop_item[0]) {
 			tiles[arrow_tile]->
@@ -452,17 +452,17 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 		int price[3]={30,5,20};
 
 		/* HEPHAESTUS */ 
-		tile_print("HEPHAESTUS",TILE_SIZE_X*15,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("赫菲斯托斯",TILE_SIZE_X*17,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[153]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
 		if (passage_state==0) {
-			tile_print("YOU CAN BUY SOME OF",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("MY TREASURE",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("你可以购买",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("我的宝物.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} else {
-			tile_print("COINS ARE NOT",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("ENOUGH.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("金币",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("不足.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} /* if */ 
 		if (shop_item[0]) {
 			tiles[armas_tile+5]->
@@ -539,23 +539,23 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 
 	if (map==0 && map_x==11 && map_y==10) {
 		/* DEATH */ 
-		tile_print("DEATH",TILE_SIZE_X*18,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("死神",TILE_SIZE_X*19,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[167]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 		if ((live_character[0] || !can_revive_character[0]) && 
 			(live_character[1] || !can_revive_character[1]) && passage_state==0) {
-			tile_print("IF YOUR LOVER IS",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("KILLED,COME BACK",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
-			tile_print("HERE WITH abc100,",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
-			tile_print("dec100, AND fgc20.",TILE_SIZE_X*10,TILE_SIZE_Y*12,screen,dx,dy);
+			tile_print("如果你的恋人",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("被杀,就带着",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("abc100,dec100",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
+			tile_print("和 fgc20 回来.",TILE_SIZE_X*10,TILE_SIZE_Y*12,screen,dx,dy);
 		} else {
 			if (passage_state==0) {
-				tile_print("GIVE ME abc100,",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-				tile_print("dec100 AND fgc20 IN",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
-				tile_print("RETURN FOR REVIVING",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
-				tile_print("YOUR LOVER.",TILE_SIZE_X*10,TILE_SIZE_Y*12,screen,dx,dy);
-				tile_print("   YES       NO",TILE_SIZE_X*10,TILE_SIZE_Y*13,screen,dx,dy);
+				tile_print("给我 abc100,",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+				tile_print("dec100 和 fgc20,",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+				tile_print("我就复活",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
+				tile_print("你的恋人.",TILE_SIZE_X*10,TILE_SIZE_Y*12,screen,dx,dy);
+				tile_print("   是         否",TILE_SIZE_X*10,TILE_SIZE_Y*13,screen,dx,dy);
 				if (currently_selecting==0) {
 					tiles[152]->
 						draw(GAME_VIEW_X+9*TILE_SIZE_X,GAME_VIEW_Y+12*TILE_SIZE_Y,
@@ -594,16 +594,16 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 			} /* if */ 
 
 			if (passage_state==1) {
-				tile_print("THEN,YOU MUST FIGHT",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-				tile_print("ALL BY YOURSELF",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
-				tile_print("GO,RIGHT NOW.",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
+				tile_print("那么,你只能",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+				tile_print("独自战斗了.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+				tile_print("现在就出发.",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
 			} /* if */ 
 
 			if (passage_state==2) {
-				tile_print("YOUR LOVER HAS",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-				tile_print("REVIVED, GO AND GET",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
-				tile_print("BACK THE LITTLE BABY",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
-				tile_print("TOGETHER. GO AHEAD!",TILE_SIZE_X*10,TILE_SIZE_Y*12,screen,dx,dy);
+				tile_print("你的恋人已经",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+				tile_print("复活了.快去",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+				tile_print("把宝宝一起",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
+				tile_print("救回来吧!",TILE_SIZE_X*10,TILE_SIZE_Y*12,screen,dx,dy);
 			} /* if */ 
 		} /* if */ 	
 	} /* if */ 
@@ -613,17 +613,17 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 		int price[3]={20,25,5};
 
 		/* HEPHAESTUS */ 
-		tile_print("HEPHAESTUS",TILE_SIZE_X*15,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("赫菲斯托斯",TILE_SIZE_X*17,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[153]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
 		if (passage_state==0) {
-			tile_print("YOU CAN BUY SOME OF",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("MY TREASURE",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("你可以购买",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("我的宝物.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} else {
-			tile_print("COINS ARE NOT",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("ENOUGH.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("金币",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("不足.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} /* if */ 
 		if (shop_item[0]) {
 			tiles[arrow_tile]->
@@ -703,17 +703,17 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 		int price[3]={20,50,5};
 
 		/* ARES */ 
-		tile_print("ARES",TILE_SIZE_X*18,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("阿瑞斯",TILE_SIZE_X*19,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[153]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
 		if (passage_state==0) {
-			tile_print("YOU CAN BUY SOME OF",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("MY TREASURE",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("你可以购买",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("我的宝物.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} else {
-			tile_print("COINS ARE NOT",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("ENOUGH.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("金币",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("不足.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} /* if */ 
 		if (shop_item[0]) {
 			tiles[arrow_tile]->
@@ -793,17 +793,17 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 		int price[3]={30,20,5};
 
 		/* HEPHAESTUS */ 
-		tile_print("HEPHAESTUS",TILE_SIZE_X*15,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("赫菲斯托斯",TILE_SIZE_X*17,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[153]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
 		if (passage_state==0) {
-			tile_print("YOU CAN BUY SOME OF",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("MY TREASURE",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("你可以购买",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("我的宝物.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} else {
-			tile_print("COINS ARE NOT",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("ENOUGH.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("金币",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("不足.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} /* if */ 
 		if (shop_item[0]) {
 			tiles[items_tile+20]->
@@ -883,17 +883,17 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 		int price[3]={20,25,5};
 
 		/* DETEMETER */ 
-		tile_print("DEMETER",TILE_SIZE_X*17,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("得墨忒耳",TILE_SIZE_X*18,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[154]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
 		if (passage_state==0) {
-			tile_print("YOU CAN BUY SOME OF",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("MY TREASURE",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("你可以购买",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("我的宝物.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} else {
-			tile_print("COINS ARE NOT",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("ENOUGH.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("金币",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("不足.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} /* if */ 
 		if (shop_item[0]) {
 			tiles[arrow_tile]->
@@ -973,17 +973,17 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 		int price[3]={20,40,5};
 
 		/* ARES */ 
-		tile_print("ARES",TILE_SIZE_X*18,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("阿瑞斯",TILE_SIZE_X*19,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[153]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
 		if (passage_state==0) {
-			tile_print("YOU CAN BUY SOME OF",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("MY TREASURE",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("你可以购买",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("我的宝物.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} else {
-			tile_print("COINS ARE NOT",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("ENOUGH.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("金币",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("不足.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} /* if */ 
 		if (shop_item[0]) {
 			tiles[arrow_tile]->
@@ -1066,17 +1066,17 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 		int price[3]={20,50,5};
 
 		/* ARES */ 
-		tile_print("ARES",TILE_SIZE_X*18,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("阿瑞斯",TILE_SIZE_X*19,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[153]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
 		if (passage_state==0) {
-			tile_print("YOU CAN BUY SOME OF",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("MY TREASURE",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("你可以购买",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("我的宝物.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} else {
-			tile_print("COINS ARE NOT",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("ENOUGH.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("金币",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("不足.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} /* if */ 
 		if (shop_item[0]) {
 			tiles[arrow_tile]->
@@ -1157,78 +1157,78 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 
 	if (map==0 && map_x==7 && map_y==7) {
 		/* ASCLEPIUS */ 
-		tile_print("ASCLEPIUS",TILE_SIZE_X*16,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("阿斯克勒庇俄斯",TILE_SIZE_X*16,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[178]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
-		tile_print("SEE A FAIRY TO",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-		tile_print("RESTORE YOUR",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
-		tile_print("VITALITY.",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
+		tile_print("去找仙女",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+		tile_print("恢复你的",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+		tile_print("体力吧.",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
 	} /* if */ 
 
 	if (map==1) {
 		/* DEMETER en el mundo 1 */ 
-		tile_print("DEMETER",TILE_SIZE_X*17,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("得墨忒耳",TILE_SIZE_X*18,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[154]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
-		tile_print("TAKE A MINE WITH YOU",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-		tile_print("WHEN YOU GO TO",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
-		tile_print("WORLD 4",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
+		tile_print("前往世界 4 时,",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+		tile_print("记得随身",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+		tile_print("带上地雷.",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
 	} /* if */ 
 
 	if (map==2) {
 		/* ATHENA en el mundo 2 */ 
-		tile_print("ATHENA",TILE_SIZE_X*17,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("雅典娜",TILE_SIZE_X*19,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[161]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
-		tile_print("HIT THE WALL WITH",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-		tile_print("YOUR SWORD IF YOU",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
-		tile_print("WANT TO GO TO THE",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
-		tile_print("OPPOSITE SHORE.",TILE_SIZE_X*10,TILE_SIZE_Y*12,screen,dx,dy);
+		tile_print("如果你想去",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+		tile_print("对岸,就用剑",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+		tile_print("劈开面前的",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
+		tile_print("墙壁.",TILE_SIZE_X*10,TILE_SIZE_Y*12,screen,dx,dy);
 	} /* if */ 
 
 	if (map==3) {
 		/* ATHENA en el mundo 3 */ 
-		tile_print("ATHENA",TILE_SIZE_X*17,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("雅典娜",TILE_SIZE_X*19,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[161]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
-		tile_print("APHRODITE.DO NOT BE",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-		tile_print("AFRAID OF WATER.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+		tile_print("阿佛洛狄忒,",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+		tile_print("不要害怕水.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 	} /* if */ 
 
 	if (map==4) {
 		/* DEMETER en el mundo 4 */ 
-		tile_print("DEMETER",TILE_SIZE_X*17,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("得墨忒耳",TILE_SIZE_X*18,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[154]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
-		tile_print("THE PURE WATER IS",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-		tile_print("INSIDE THE WALL.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+		tile_print("纯净水就在",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+		tile_print("墙壁里面.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 	} /* if */ 
 
 	if (map==5) {
 		int price[1]={30};
 
 		/* DETEMETER */ 
-		tile_print("DEMETER",TILE_SIZE_X*17,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("得墨忒耳",TILE_SIZE_X*18,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[154]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
 		if (passage_state==0) {
-			tile_print("YOU CAN BUY SOME OF",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("MY TREASURE",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("你可以购买",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("我的宝物.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} else {
-			tile_print("COINS ARE NOT",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("ENOUGH.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("金币",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("不足.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} /* if */ 
 		if (shop_item[0]) {
 			tiles[items_tile+3]->
@@ -1264,44 +1264,44 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 
 	if (map==6) {
 		/* ATHENA en el mundo 6 */ 
-		tile_print("ATHENA",TILE_SIZE_X*17,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("雅典娜",TILE_SIZE_X*19,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[161]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
-		tile_print("HIT THE WALL WHEN",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-		tile_print("YOU ARE HALFWAY OF",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
-		tile_print("THE STAIRS.",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
+		tile_print("当你走到楼梯",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+		tile_print("一半时,劈开",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+		tile_print("墙壁.",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
 	} /* if */ 
 
 	if (map==7) {
 		/* DEMETER en el mundo 7 */ 
-		tile_print("DEMETER",TILE_SIZE_X*17,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("得墨忒耳",TILE_SIZE_X*18,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[154]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
-		tile_print("FIND THE SPELL",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-		tile_print("WRITTEN ON A STONE",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
-		tile_print("MONUMENT UNDER THE",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
-		tile_print("WATER.",TILE_SIZE_X*10,TILE_SIZE_Y*12,screen,dx,dy);
+		tile_print("找到那句刻在",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+		tile_print("水下石碑上的",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+		tile_print("咒语吧.",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
+		tile_print("",TILE_SIZE_X*10,TILE_SIZE_Y*12,screen,dx,dy);
 	} /* if */ 
 
 	if (map==8) {
 		int price[1]={30};
 
 		/* DETEMETER */ 
-		tile_print("DEMETER",TILE_SIZE_X*17,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("得墨忒耳",TILE_SIZE_X*18,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[154]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
 		if (passage_state==0) {
-			tile_print("YOU CAN BUY SOME OF",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("MY TREASURE",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("你可以购买",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("我的宝物.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} else {
-			tile_print("COINS ARE NOT",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-			tile_print("ENOUGH.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+			tile_print("金币",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+			tile_print("不足.",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
 		} /* if */ 
 		if (shop_item[0]) {
 			tiles[items_tile+11]->
@@ -1338,15 +1338,15 @@ void passage_mainloop(int map,int map_x,int map_y,unsigned char *screen,int dx,i
 
 	if (map==9) {
 		/* DEMETER en el mundo 9 */ 
-		tile_print("DEMETER",TILE_SIZE_X*17,TILE_SIZE_Y*5,screen,dx,dy);
+		tile_print("得墨忒耳",TILE_SIZE_X*18,TILE_SIZE_Y*5,screen,dx,dy);
 		tiles[154]->
 			draw(GAME_VIEW_X+15*TILE_SIZE_X,GAME_VIEW_Y+2*TILE_SIZE_Y,
 					TILE_SIZE_X*2,TILE_SIZE_Y*2,screen,col_buffer,dx,dy,dx);
 
-		tile_print("A GATE WHICH LEADS",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
-		tile_print("TO GALIOUS WILL",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
-		tile_print("APPEAR SOMEWHERE IN",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
-		tile_print("THE CASTLE.",TILE_SIZE_X*10,TILE_SIZE_Y*12,screen,dx,dy);
+		tile_print("通往加利奥斯的",TILE_SIZE_X*10,TILE_SIZE_Y*9,screen,dx,dy);
+		tile_print("大门,将会出现",TILE_SIZE_X*10,TILE_SIZE_Y*10,screen,dx,dy);
+		tile_print("在城堡里的",TILE_SIZE_X*10,TILE_SIZE_Y*11,screen,dx,dy);
+		tile_print("某个地方.",TILE_SIZE_X*10,TILE_SIZE_Y*12,screen,dx,dy);
 	} /* if */ 
 
 } /* passage_mainloop */ 
