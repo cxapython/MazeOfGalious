@@ -191,6 +191,7 @@ if (MOG_IOS)
 		${IOS_DEPS}/lib/libvorbis.a
 		${IOS_DEPS}/lib/libogg.a
 		"-framework Foundation"
+		"-framework UIKit"
 	)
 
 	set_target_properties(MazeOfGalious PROPERTIES MACOSX_BUNDLE_BUNDLE_NAME "Maze of Galious")
