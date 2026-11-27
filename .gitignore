@@ -1,7 +1,6 @@
-CMakeCache.txt
-CMakeFiles
-CMakeTmp
-Makefile
-Brewfile.lock.json
-cmake_install.cmake
-Maze of Galious.app
+build-arm64/
+work/
+dist/
+logs/
+*.dmg
+*.dmg.sha256

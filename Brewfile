@@ -1,4 +1,3 @@
-tap "homebrew/core"
 tap "Kreeblah/sdl-tap"
 
 brew "sdl12-compat"

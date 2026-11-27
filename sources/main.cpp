@@ -28,7 +28,11 @@ int COLOUR_DEPTH = 8;
 
 #define TRANSPARANT_COLOR (0)
 
+#ifdef __APPLE__
+bool fullscreen = false;
+#else
 bool fullscreen = true;
+#endif
 
 // Redrawing constant
 int REDRAWING_PERIOD = 40;
@@ -50,6 +54,7 @@ char *s_path = 0;
 
 extern int music_volume, sfx_volume;
 extern int fighting_demon;
+extern int STATE, SUBSTATE;
 
 
 void pause(unsigned int time)
@@ -79,6 +84,7 @@ int main(int argc, char** argv)
 
 	int time, act_time;
 	SDL_Event event;
+	const char *title_probe_path = getenv("MOG_VERIFY_TITLE_BMP");
     bool quit = false;
 
 	screen = initializeSDL((fullscreen ? SDL_FULLSCREEN : 0));
@@ -262,7 +268,16 @@ FIXME: the code below is a big copy/paste; it should be in a separate function i
 	
 				// render graphics
 				Render(screen);
-				SDL_Flip(screen);
+				const int presented = SDL_Flip(screen);
+				// Opt-in smoke test: capture the actual title frame submitted by SDL.
+				if (title_probe_path && STATE == 2 && SUBSTATE >= 2) {
+					if (presented == 0 && SDL_SaveBMP(screen, title_probe_path) == 0) {
+						fprintf(stderr, "MOG_TITLE_PROBE submitted title frame: %dx%d\n", screen->w, screen->h);
+					} else {
+						fprintf(stderr, "MOG_TITLE_PROBE error: %s\n", SDL_GetError());
+					}
+					title_probe_path = NULL;
+				}
 				
                 act_time = SDL_GetTicks();
                 max_frame_step--;
@@ -292,7 +307,8 @@ SDL_Surface* initializeSDL(int moreflags)
 	int flags = SDL_HWPALETTE|moreflags;
 
 	if (SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO) < 0) {
-		return 0;
+		fprintf(stderr, "Unable to initialize SDL: %s\n", SDL_GetError());
+		exit(EXIT_FAILURE);
 	}
 
 	output_debug_message( "Initializing SDL video subsystem.\n");

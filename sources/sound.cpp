@@ -32,6 +32,23 @@ char music_files[8][128];		/* File names */
 char music_realfiles[8][128];	/* File names including music directory */ 
 
 
+/* Opt-in smoke-test marker: observe the final PCM sent to the audio device. */
+static void report_mixed_audio(void *, Uint8 *stream, int len)
+{
+	static bool reported = false;
+	if (reported) return;
+	int peak = 0;
+	for (int i = 0; i + 1 < len; i += sizeof(Sint16)) {
+		Sint16 sample;
+		memcpy(&sample, stream + i, sizeof(sample));
+		if (abs(sample) > peak) peak = abs(sample);
+	}
+	if (peak > 0) {
+		reported = true;
+		fprintf(stderr, "MOG_AUDIO_PROBE non-silent post-mix PCM: peak=%d bytes=%d\n", peak, len);
+	}
+}
+
 bool Sound_initialization(void)
 {
     char SoundcardName[256];
@@ -67,6 +84,7 @@ bool Sound_initialization(void)
 
 	Sound_Init();
 	Mix_HookMusic(myMusicPlayer, 0);
+	if (getenv("MOG_VERIFY_AUDIO")) Mix_SetPostMix(report_mixed_audio, 0);
 
 	return true;
 } /* Sound_init */ 

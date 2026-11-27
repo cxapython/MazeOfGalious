@@ -7,7 +7,7 @@
 
 #import "SDL.h"
 #import "SDLMain.h"
-#import <sys/param.h> /* for MAXPATHLEN */
+#import <stdio.h>
 #import <unistd.h>
 
 /* For some reaon, Apple removed setAppleMenu from the headers in 10.4,
@@ -19,22 +19,6 @@
 
 /* Use this flag to determine whether we use SDLMain.nib or not */
 #define		SDL_USE_NIB_FILE	0
-
-/* Use this flag to determine whether we use CPS (docking) or not */
-#define		SDL_USE_CPS		1
-#ifdef SDL_USE_CPS
-/* Portions of CPS.h */
-typedef struct CPSProcessSerNum
-{
-	UInt32		lo;
-	UInt32		hi;
-} CPSProcessSerNum;
-
-extern OSErr	CPSGetCurrentProcess( CPSProcessSerNum *psn);
-extern OSErr 	CPSEnableForegroundOperation( CPSProcessSerNum *psn, UInt32 _arg2, UInt32 _arg3, UInt32 _arg4, UInt32 _arg5);
-extern OSErr	CPSSetFrontProcess( CPSProcessSerNum *psn);
-
-#endif /* SDL_USE_CPS */
 
 static int    gArgc;
 static char  **gArgv;
@@ -81,22 +65,18 @@ static NSString *getApplicationName(void)
 /* The main class of the application, the application's delegate */
 @implementation SDLMain
 
-/* Set the working directory to the .app's parent directory */
-- (void) setupWorkingDirectory:(BOOL)shouldChdir
+/* Resolve the read-only data directory from the actual bundle URL. */
+- (void)setupWorkingDirectory
 {
-    if (shouldChdir)
-    {
-        char parentdir[MAXPATHLEN];
-		CFURLRef url = CFBundleCopyBundleURL(CFBundleGetMainBundle());
-		CFURLRef url2 = CFURLCreateCopyDeletingLastPathComponent(0, url);
-		if (CFURLGetFileSystemRepresentation(url2, true, (UInt8 *)parentdir, MAXPATHLEN)) {
-	        assert ( chdir (parentdir) == 0 );   /* chdir to the binary app's parent */
-			assert ( chdir ("Maze of Galious.app/Contents/Resources/") == 0 );
-		}
-		CFRelease(url);
-		CFRelease(url2);
-	}
-
+    const char *resources = [[[NSBundle mainBundle] resourcePath] fileSystemRepresentation];
+    if (resources == NULL) {
+        fputs("Maze of Galious: bundle resource directory is missing\n", stderr);
+        exit(EXIT_FAILURE);
+    }
+    if (chdir(resources) != 0) {
+        perror(resources);
+        exit(EXIT_FAILURE);
+    }
 }
 
 #if SDL_USE_NIB_FILE
@@ -147,7 +127,7 @@ static void setApplicationMenu(void)
     [appleMenu addItemWithTitle:title action:@selector(hide:) keyEquivalent:@"h"];
 
     menuItem = (NSMenuItem *)[appleMenu addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
-    [menuItem setKeyEquivalentModifierMask:(NSAlternateKeyMask|NSCommandKeyMask)];
+    [menuItem setKeyEquivalentModifierMask:(NSEventModifierFlagOption | NSEventModifierFlagCommand)];
 
     [appleMenu addItemWithTitle:@"Show All" action:@selector(unhideAllApplications:) keyEquivalent:@""];
 
@@ -206,16 +186,7 @@ static void CustomApplicationMain (int argc, char **argv)
     /* Ensure the application object is initialised */
     [SDLApplication sharedApplication];
     
-#ifdef SDL_USE_CPS
-    {
-        CPSProcessSerNum PSN;
-        /* Tell the dock about us */
-        if (!CPSGetCurrentProcess(&PSN))
-            if (!CPSEnableForegroundOperation(&PSN,0x03,0x3C,0x2C,0x1103))
-                if (!CPSSetFrontProcess(&PSN))
-                    [SDLApplication sharedApplication];
-    }
-#endif /* SDL_USE_CPS */
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
 
     /* Set up the menubar */
     [NSApp setMainMenu:[[NSMenu alloc] init]];
@@ -290,8 +261,8 @@ static void CustomApplicationMain (int argc, char **argv)
 {
     int status;
 
-    /* Set the working directory to the .app's parent directory */
-    [self setupWorkingDirectory:1];
+    [self setupWorkingDirectory];
+    [NSApp activate];
 
 #if SDL_USE_NIB_FILE
     /* Set the main menu to contain the real app name instead of "SDL App" */
