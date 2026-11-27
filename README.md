@@ -1,0 +1,41 @@
+# Maze of Galious（加利乌斯迷宫）macOS 版
+
+经典游戏《Knightmare II: The Maze of Galious》（魔城传说 II：加利乌斯迷宫，Konami 1987 MSX）的免费重制版 v0.63，本仓库在原作者 Santi Ontañón Villar 与 Kreeblah 的工作基础上，适配现代 macOS（Apple Silicon arm64）构建打包。
+
+## 构建（macOS）
+
+```bash
+brew bundle        # 安装依赖（SDL2、sdl12-compat 及 SDL 1.2 扩展、cmake、dylibbundler）
+cmake .
+make               # 生成 arm64 的 Maze of Galious.app
+```
+
+打包 DMG：用 `dylibbundler` 将动态库收进 `.app` 自包含，再用 `hdiutil` 制作 DMG。产物免 Homebrew 依赖，可直接分发到同架构 Mac 运行。
+
+## 按键
+
+| 键 | 功能 |
+|---|---|
+| Q | 上 / 跳跃 |
+| A | 下 |
+| O / P | 左 / 右移动 |
+| 空格 | 挥剑 |
+| M | 使用副武器 |
+| F1 | 物品栏 |
+| F2 | 暂停 |
+| F10 | 切换图形集 |
+| F11 | 切换音效集 |
+| PGUP / PGDN | 缩放画面 |
+| ESC | 返回标题画面 |
+| F12 | 退出游戏 |
+| L | 标题画面输入密码 |
+| ⌘Q（Alt+Enter） | 退出（切换全屏/窗口） |
+
+## 分支说明
+
+- `main`：上游 Kreeblah 的原始代码
+- `mac-arm64-zh`：macOS arm64 构建修复 + 简体中文汉化（文字部分）
+
+## 许可
+
+重制版源码遵循 GNU GPL v2（见 `LICENSE`）。图形与音乐素材的授权以原作者发布说明为准。
