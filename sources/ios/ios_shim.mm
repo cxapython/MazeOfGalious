@@ -22,8 +22,7 @@
       delivery to SDL2's own view handling diverges from the simulator.
 
   Env vars:
-    SDL12_INTEGER_SCALE=1        - our patched sdl12-compat picks an integer
-                                   scale factor and centers the viewport.
+    SDL12COMPAT_HIGHDPI=1         - use native drawable pixels for scaling.
     SDL12COMPAT_SCALE_METHOD=nearest - nearest-neighbour (pixel-perfect) video
                                    output.
     SDL_TOUCH_MOUSE_EVENTS=0     - SDL2 hint: do not synthesize mouse events
@@ -33,14 +32,25 @@
 */
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include "ios_touch.h"
 
+extern "C" void SDL12COMPAT_NSLog(const char *prefix, const char *text)
+{
+    fprintf(stderr, "%s%s\n", prefix ? prefix : "", text);
+}
+
+extern "C" void error_dialog(const char *message)
+{
+    SDL12COMPAT_NSLog(NULL, message);
+}
+
 void
 mog_ios_early_init(void)
 {
-    setenv("SDL12_INTEGER_SCALE", "1", 0);
+    setenv("SDL12COMPAT_HIGHDPI", "1", 0);
     setenv("SDL12COMPAT_SCALE_METHOD", "nearest", 0);
     setenv("SDL_TOUCH_MOUSE_EVENTS", "0", 0);
     setenv("SDL_MOUSE_TOUCH_EVENTS", "0", 0);

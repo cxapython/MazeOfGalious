@@ -12,6 +12,14 @@ make               # 生成 arm64 的 Maze of Galious.app
 
 打包 DMG：用 `dylibbundler` 将动态库收进 `.app` 自包含，再用 `hdiutil` 制作 DMG。产物免 Homebrew 依赖，可直接分发到同架构 Mac 运行。
 
+## iOS 真机 IPA
+
+推送到 `mac-arm64-zh` 后，GitHub Actions 的 **Build iOS IPA** 会构建 arm64 真机包。构建成功后，在运行详情的 **Artifacts** 下载 `MazeOfGalious-ios-arm64-unsigned`，里面包含 IPA 和 SHA-256 校验文件。IPA 未做分发签名，安装前需另行签名。
+
+本地有完整 Xcode 和 iPhoneOS SDK 时，可运行 `bash build/ios/build-ipa.sh`，产物在 `dist/`。
+
+iOS 左侧是固定的上、下、左、右键：上、下用于爬梯和菜单导航。右侧金色 `JMP` 是独立跳跃键，可以和方向键同时按。桌面键盘操作不变。
+
 ## 按键
 
 | 键 | 功能 |

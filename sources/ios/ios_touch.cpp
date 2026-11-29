@@ -4,24 +4,16 @@
   The game reads keyboard state through SDL_GetKeyState() (gamecycle.cpp) and
   reacts to keyboard events. On iOS there is no keyboard, so this overlay maps
   finger touches onto SDL keyboard events:
-    - A Genshin-style floating joystick replaces the D-pad: a touch anywhere
-      in the left half of the screen spawns the joystick base at the touch
-      point; dragging moves the head (clamped inside the base radius) and the
-      offset from the base center is quantized to the 4-way direction keys
-      (up/down/left/right). A ~12pt dead zone outputs nothing, direction
-      switches require a slightly firmer push (hysteresis against flicker),
-      and ambiguous near-45° angles keep the previous direction. Releasing the
-      finger hides the joystick and releases all four direction keys.
-    - The right-side action buttons (sword, sub-weapon, items, pause, escape)
-      keep the v2 translucent look and are hit-tested before the joystick
-      zone, so they win even when they overlap the left half (ESC corner).
+    - Four fixed direction buttons on the left can be pressed directly or
+      selected by sliding between them.
+    - The independent jump button can be held alongside a direction or attack.
 
   How it works:
     - SDL2 runs underneath sdl12-compat. Finger events (SDL_FINGERDOWN /
       FINGERMOTION / FINGERUP = 0x700/0x702/0x701) are SDL2 events that
       sdl12-compat does not translate and would silently drop.
-    - Two independent capture paths feed one shared handler; both are harmless
-      when active simultaneously (button/key press state is idempotent):
+    - Two independent capture paths feed one shared handler; a key stays down
+      until the last touch holding that button leaves:
       * SDL2 SDL_AddEventWatch via dlopen'd SDL2 (the SDL2 shared library is
         already loaded by sdl12-compat from the same path; linking SDL2
         symbols directly would collide with sdl12-compat's identically named
@@ -33,11 +25,9 @@
       SDL_PushEvent. sdl12-compat's SDL2 event filter (EventFilter20to12)
       translates it and updates SDL_GetKeyState synchronously at push time,
       exactly like a physical key press.
-    - Touch coordinates are window-normalized (0..1). The mapping back onto
-      640x400 surface coordinates is computed at runtime from UIScreen (points
-      + native pixels, integer-scale math identical to SDL2's) via ios_shim.mm,
-      with the old MOG_TOUCH_* env vars (exported by our patched sdl12-compat)
-      kept only as a fallback.
+    - SDL2's renderer normalizes its touch coordinates to the logical surface.
+      UIKit reports window-normalized coordinates, mapped back onto the surface
+      using the viewport metrics from ios_shim.mm.
 
   Diagnostic mode (default OFF, MOG_TOUCH_DIAG=1 enables): every active touch
   is drawn as a bright dot at its mapped surface coordinate (green = arrived
@@ -47,7 +37,7 @@
   the mapping is wrong; if no dots appear at all, touch delivery is broken
   upstream.
 
-  Buttons and the joystick are translucent dark shapes with a light outline.
+  Buttons are translucent shapes with a light outline.
   The surface is 8-bit palettized with no alpha channel, so translucency is
   faked by per-pixel blending against the current framebuffer through a
   precomputed 256-entry palette LUT.
@@ -100,6 +90,11 @@ typedef union {
 typedef int (*SDL2_EventFilter)(void *userdata, SDL2_Event *event);
 typedef void (*SDL2_AddEventWatchFn)(SDL2_EventFilter filter, void *userdata);
 typedef int (*SDL2_PushEventFn)(SDL2_Event *event);
+struct SDL_Window;
+struct SDL_Renderer;
+typedef SDL_Window *(*SDL2_GetWindowFromIDFn)(Uint32 id);
+typedef SDL_Renderer *(*SDL2_GetRendererFn)(SDL_Window *window);
+typedef int (*SDL2_RenderSetIntegerScaleFn)(SDL_Renderer *renderer, SDL_bool enable);
 
 /* SDL2 scancodes / keycodes for the keys we inject. The SDL2 values are
    required because sdl12-compat's SDL_GetKeyState is fed exclusively by SDL2
@@ -110,33 +105,20 @@ typedef int (*SDL2_PushEventFn)(SDL2_Event *event);
 enum {
     MOG_SCAN_UP    = 82,  MOG_SCAN_DOWN = 81, MOG_SCAN_LEFT = 80,
     MOG_SCAN_RIGHT = 79,  MOG_SCAN_SPACE = 44, MOG_SCAN_M = 16,
-    MOG_SCAN_F1    = 58,  MOG_SCAN_F2   = 59, MOG_SCAN_ESCAPE = 41
+    MOG_SCAN_F1    = 58,  MOG_SCAN_F2   = 59, MOG_SCAN_ESCAPE = 41,
+    MOG_SCAN_JUMP  = 104
 };
 enum {
     MOG_KC_UP    = 0x40000052, MOG_KC_DOWN = 0x40000051,
     MOG_KC_LEFT  = 0x40000050, MOG_KC_RIGHT = 0x4000004F,
     MOG_KC_SPACE = 32,         MOG_KC_M = 109,
     MOG_KC_F1    = 0x4000003A, MOG_KC_F2 = 0x4000003B,
-    MOG_KC_ESCAPE = 27
+    MOG_KC_ESCAPE = 27,        MOG_KC_JUMP = 0x40000068
 };
 
 /* ------------------------------------------------------------------ */
-/* Layout, in 640x400 surface coordinates.
-   The left half (x < JOY_ZONE_X) is the floating-joystick zone; the right
-   action cluster and the two top-corner buttons are hit-tested first and
-   always win over the joystick. */
-
-enum { ARROW_NONE = 0, ARROW_UP, ARROW_DOWN, ARROW_LEFT, ARROW_RIGHT };
-enum { SHAPE_CIRCLE = 0, SHAPE_RRECT };
-
-/* Joystick geometry, in points (converted to surface px at runtime through
-   the current points-per-surface-pixel scale). */
-#define JOY_ZONE_X      320     /* left half of the 640px surface        */
-#define JOY_BASE_R_PTS  56.0    /* base ring radius                      */
-#define JOY_HEAD_R_PTS  24.0    /* solid head radius                     */
-#define JOY_DEAD_PTS    12.0    /* dead zone: no direction output        */
-#define JOY_HYST_PTS     8.0    /* extra radius required to switch dir   */
-#define JOY_AXIS_MARGIN_PTS 6.0 /* near-45° ambiguity margin             */
+/* Layout, in 640x400 surface coordinates. */
+enum { SHAPE_CIRCLE, SHAPE_RRECT, SHAPE_DIRECTION };
 
 typedef struct {
     SDL_Rect hit;   /* hit area, generous; drawing uses the shape params */
@@ -144,38 +126,22 @@ typedef struct {
     int scancode;   /* SDL2 scancode to inject */
     int sym;        /* SDL2 keycode to inject */
     const char *label;
-    int pressed;
+    int touches;
 } TouchButton;
 
 static TouchButton Buttons[] = {
-    /* right action cluster: translucent circles */
-    {{517, 292, 68, 68}, SHAPE_CIRCLE, MOG_SCAN_SPACE,  MOG_KC_SPACE,  "ATK", 0},  /* sword / start */
-    {{566, 212, 60, 60}, SHAPE_CIRCLE, MOG_SCAN_M,      MOG_KC_M,      "SUB", 0},  /* sub-weapon    */
-    {{498, 212, 60, 60}, SHAPE_CIRCLE, MOG_SCAN_F1,     MOG_KC_F1,     "ITM", 0},  /* item screen   */
-    /* top corners: rounded rects */
-    {{564,  24, 64, 40}, SHAPE_RRECT,  MOG_SCAN_F2,     MOG_KC_F2,     "PSE", 0},  /* pause         */
-    {{ 12,  24, 64, 40}, SHAPE_RRECT,  MOG_SCAN_ESCAPE, MOG_KC_ESCAPE, "ESC", 0},  /* back to title */
+    {{ 81, 194, 62, 60}, SHAPE_DIRECTION, MOG_SCAN_UP,     MOG_KC_UP,     "",    0},
+    {{ 76, 322, 72, 66}, SHAPE_DIRECTION, MOG_SCAN_DOWN,   MOG_KC_DOWN,   "",    0},
+    {{ 15, 258, 62, 60}, SHAPE_DIRECTION, MOG_SCAN_LEFT,   MOG_KC_LEFT,   "",    0},
+    {{147, 258, 62, 60}, SHAPE_DIRECTION, MOG_SCAN_RIGHT,  MOG_KC_RIGHT,  "",    0},
+    {{479, 299, 68, 68}, SHAPE_CIRCLE,    MOG_SCAN_SPACE,  MOG_KC_SPACE,  "ATK", 0},
+    {{552, 293, 76, 76}, SHAPE_CIRCLE,    MOG_SCAN_JUMP,   MOG_KC_JUMP,   "JMP", 0},
+    {{566, 212, 60, 60}, SHAPE_CIRCLE,    MOG_SCAN_M,      MOG_KC_M,      "SUB", 0},
+    {{498, 212, 60, 60}, SHAPE_CIRCLE,    MOG_SCAN_F1,     MOG_KC_F1,     "ITM", 0},
+    {{564,  24, 64, 40}, SHAPE_RRECT,     MOG_SCAN_F2,     MOG_KC_F2,     "PSE", 0},
+    {{ 12,  24, 64, 40}, SHAPE_RRECT,     MOG_SCAN_ESCAPE, MOG_KC_ESCAPE, "ESC", 0},
 };
 #define N_BUTTONS (sizeof(Buttons) / sizeof(Buttons[0]))
-
-/* The four direction outputs the joystick drives. */
-typedef struct {
-    int scancode;
-    int sym;
-    int pressed;
-} DirKey;
-
-static DirKey DirKeys[4];  /* indexed by ARROW_* - 1 */
-
-/* Floating joystick state: one finger owns it; the base stays where the
-   finger went down, the head follows the drag clamped inside the base. */
-static struct {
-    int active;
-    int slot;          /* index into TouchSlots, -1 when inactive */
-    int baseX, baseY;  /* base center, surface coords */
-    int headX, headY;  /* head center, clamped */
-    int dir;           /* ARROW_* currently output */
-} Joy = { 0, -1, 0, 0, 0, 0, ARROW_NONE };
 
 /* ------------------------------------------------------------------ */
 /* minimal 3x5 pixel font (bit 2 is the leftmost column) */
@@ -201,6 +167,7 @@ static const unsigned char Font[][5] = {
     {0x7,0x4,0x6,0x4,0x4},  /* F */
     {0x3,0x4,0x5,0x5,0x3},  /* G */
     {0x7,0x2,0x2,0x2,0x7},  /* I */
+    {0x1,0x1,0x1,0x5,0x2},
     {0x5,0x5,0x6,0x5,0x5},  /* K */
     {0x4,0x4,0x4,0x4,0x7},  /* L */
     {0x5,0x7,0x7,0x5,0x5},  /* M */
@@ -212,7 +179,7 @@ static const unsigned char Font[][5] = {
     {0x5,0x5,0x5,0x7,0x5},  /* W */
     {0x5,0x5,0x2,0x5,0x5},  /* X */
 };
-static const char FontChars[] = "0123456789:,ABCDEFGIKLMPSTUVWX";
+static const char FontChars[] = "0123456789:,ABCDEFGIJKLMPSTUVWX";
 #define FONT_SCALE 2  /* each font pixel becomes a 2x2 block */
 
 /* ------------------------------------------------------------------ */
@@ -224,9 +191,8 @@ static int OverlayReady = 0;    /* draw path usable even without SDL2 */
 static int DiagEnabled = 1;
 
 /* palette-derived colors (computed lazily in the draw pass) */
-static Uint8 LUTFill[256], LUTPress[256];
-static Uint32 ColBorder, ColBorderPress, ColGlyph;
-static Uint8 ColBorderI, ColBorderPressI, ColGlyphI;
+static Uint8 LUTFill[256], LUTPress[256], LUTJump[256], LUTJumpPress[256];
+static Uint8 ColBorderI, ColBorderPressI, ColGlyphI, ColJumpI;
 static Uint8 ColDotSDL2I, ColDotUIKI, ColStatusI;
 static int ColorsReady = 0;
 
@@ -235,11 +201,10 @@ static int CountSDL2 = 0, CountUIK = 0;
 static double GeoK = 0, GeoVPX = 0, GeoVPY = 0;
 static char GeoSource = '?';   /* 'U' = UIKit metrics, 'E' = env fallback */
 
-#define MAX_TOUCH_SLOTS 10
+#define MAX_TOUCH_SLOTS 20
 static struct {
     long long fingerId;
     int button;   /* -1 = not on a button */
-    int joy;      /* 1 = this slot owns the floating joystick */
     int x, y;     /* last mapped surface position (debug dot) */
     int source;   /* 0 = SDL2 event watch, 1 = UIKit fallback */
 } TouchSlots[MAX_TOUCH_SLOTS];
@@ -330,201 +295,74 @@ push_key_event(int scancode, int sym, int down)
     SDL2_PushEvent(&ev);
 }
 
-static void
-press_button(int index, int down)
-{
-    if (index < 0 || index >= (int)N_BUTTONS) {
-        return;
-    }
-    if (down) {
-        if (!Buttons[index].pressed) {
-            Buttons[index].pressed = 1;
-            push_key_event(Buttons[index].scancode, Buttons[index].sym, 1);
-        }
-    } else {
-        if (Buttons[index].pressed) {
-            Buttons[index].pressed = 0;
-            push_key_event(Buttons[index].scancode, Buttons[index].sym, 0);
-        }
-    }
-}
-
-static void
-press_dir(int arrow, int down)
-{
-    DirKey *k;
-    if (arrow <= ARROW_NONE || arrow > ARROW_RIGHT) {
-        return;
-    }
-    k = &DirKeys[arrow - 1];
-    if (down && !k->pressed) {
-        k->pressed = 1;
-        push_key_event(k->scancode, k->sym, 1);
-    } else if (!down && k->pressed) {
-        k->pressed = 0;
-        push_key_event(k->scancode, k->sym, 0);
-    }
-}
-
-/* Drive the joystick's 4-way output: exactly the new direction is pressed,
-   everything else is released. ARROW_NONE releases all four. */
-static void
-joy_set_dir(int dir)
-{
-    int a;
-    Joy.dir = dir;
-    for (a = ARROW_UP; a <= ARROW_RIGHT; a++) {
-        press_dir(a, a == dir);
-    }
-}
-
-/* Joystick geometry helpers: sizes are specified in points and converted to
-   surface pixels through the current mapping scale (GeoK; 0 before the first
-   successful mapping, fall back to 1:1). */
-static double
-joy_pts(double pts)
-{
-    return GeoK > 0 ? pts / GeoK : pts;
-}
-
-/* Update the joystick from a new finger position in surface coords:
-   clamp the head inside the base, quantize the offset to the 4-way
-   direction with dead zone + switch hysteresis. */
-static void
-joy_move(int x, int y)
-{
-    double dx = x - Joy.baseX;
-    double dy = y - Joy.baseY;
-    double r = sqrt(dx * dx + dy * dy);
-    double dead = joy_pts(JOY_DEAD_PTS);
-    double travel = joy_pts(JOY_BASE_R_PTS - JOY_HEAD_R_PTS);
-    int cand;
-
-    /* head follows the finger, clamped inside the base ring */
-    if (r > travel && r > 0) {
-        Joy.headX = Joy.baseX + (int)(dx / r * travel);
-        Joy.headY = Joy.baseY + (int)(dy / r * travel);
-    } else {
-        Joy.headX = x;
-        Joy.headY = y;
-    }
-
-    if (r < dead) {
-        joy_set_dir(ARROW_NONE);
-        return;
-    }
-
-    /* dominant axis; near-45° angles are ambiguous and keep the current
-       direction so the output does not flicker on the diagonal boundary */
-    {
-        double adx = fabs(dx), ady = fabs(dy);
-        double margin = joy_pts(JOY_AXIS_MARGIN_PTS);
-        if (adx > ady + margin) {
-            cand = dx > 0 ? ARROW_RIGHT : ARROW_LEFT;
-        } else if (ady > adx + margin) {
-            cand = dy > 0 ? ARROW_DOWN : ARROW_UP;
-        } else {
-            return;  /* ambiguous: keep Joy.dir */
-        }
-    }
-
-    if (Joy.dir == ARROW_NONE || cand == Joy.dir) {
-        joy_set_dir(cand);
-    } else if (r >= dead + joy_pts(JOY_HYST_PTS)) {
-        /* switching direction needs a slightly firmer push */
-        joy_set_dir(cand);
-    }
-}
-
 static int
-find_touch_slot(long long fingerId)
+find_touch_slot(long long fingerId, int source)
 {
     int i;
     for (i = 0; i < MAX_TOUCH_SLOTS; i++) {
-        if (TouchSlots[i].fingerId == fingerId) {
+        if (TouchSlots[i].fingerId == fingerId && TouchSlots[i].source == source) {
             return i;
         }
     }
     return -1;
 }
 
+static void
+set_touch_button(int slot, int button)
+{
+    int previous = TouchSlots[slot].button;
+    if (previous == button) {
+        return;
+    }
+    TouchSlots[slot].button = button;
+    if (previous >= 0) {
+        TouchButton *released = &Buttons[previous];
+        if (--released->touches == 0) {
+            push_key_event(released->scancode, released->sym, 0);
+        }
+    }
+    if (button >= 0) {
+        TouchButton *pressed = &Buttons[button];
+        if (pressed->touches++ == 0) {
+            push_key_event(pressed->scancode, pressed->sym, 1);
+        }
+    }
+}
+
 /* phase: 0 = down, 1 = motion, 2 = up */
 static void
 handle_finger(int phase, double xn, double yn, long long fingerId, int source)
 {
-    int x, y, btn, slot;
+    int x, y;
+    int slot = find_touch_slot(fingerId, source);
 
-    switch (phase) {
-    case 0:
-        if (!map_point(xn, yn, &x, &y)) {
+    if (phase == 2) {
+        if (slot >= 0) {
+            set_touch_button(slot, -1);
+            TouchSlots[slot].fingerId = -1;
+            TouchSlots[slot].source = -1;
+        }
+        return;
+    }
+    if (phase != 0 && phase != 1) {
+        return;
+    }
+    if (source == 0) {
+        x = (int)(xn * 640);
+        y = (int)(yn * 400);
+    } else if (!map_point(xn, yn, &x, &y)) {
+        return;
+    }
+    if (slot < 0) {
+        if (phase != 0 || (slot = find_touch_slot(-1, -1)) < 0) {
             return;
         }
-        btn = hit_button(x, y);
-        slot = find_touch_slot(-1);  /* free slot */
-        if (slot >= 0) {
-            TouchSlots[slot].fingerId = fingerId;
-            TouchSlots[slot].button = btn;
-            TouchSlots[slot].joy = 0;
-            TouchSlots[slot].x = x;
-            TouchSlots[slot].y = y;
-            TouchSlots[slot].source = source;
-        }
-        if (btn >= 0) {
-            press_button(btn, 1);
-        } else if (x < JOY_ZONE_X && !Joy.active && slot >= 0) {
-            /* floating joystick: the base appears where the finger landed */
-            Joy.active = 1;
-            Joy.slot = slot;
-            Joy.baseX = Joy.headX = x;
-            Joy.baseY = Joy.headY = y;
-            Joy.dir = ARROW_NONE;
-            TouchSlots[slot].joy = 1;
-        }
-        break;
-
-    case 1:
-        slot = find_touch_slot(fingerId);
-        if (slot < 0 || !map_point(xn, yn, &x, &y)) {
-            break;
-        }
-        TouchSlots[slot].x = x;
-        TouchSlots[slot].y = y;
-        if (TouchSlots[slot].joy) {
-            joy_move(x, y);
-            break;
-        }
-        btn = hit_button(x, y);
-        if (btn != TouchSlots[slot].button) {
-            if (TouchSlots[slot].button >= 0) {
-                press_button(TouchSlots[slot].button, 0);
-            }
-            if (btn >= 0) {
-                press_button(btn, 1);
-            }
-            TouchSlots[slot].button = btn;
-        }
-        break;
-
-    case 2:
-        slot = find_touch_slot(fingerId);
-        if (slot >= 0) {
-            if (TouchSlots[slot].joy) {
-                joy_set_dir(ARROW_NONE);
-                Joy.active = 0;
-                Joy.slot = -1;
-                TouchSlots[slot].joy = 0;
-            }
-            if (TouchSlots[slot].button >= 0) {
-                press_button(TouchSlots[slot].button, 0);
-            }
-            TouchSlots[slot].fingerId = -1;
-            TouchSlots[slot].button = -1;
-        }
-        break;
-
-    default:
-        break;
+        TouchSlots[slot].fingerId = fingerId;
+        TouchSlots[slot].source = source;
     }
+    TouchSlots[slot].x = x;
+    TouchSlots[slot].y = y;
+    set_touch_button(slot, hit_button(x, y));
 }
 
 static int SDLCALL
@@ -624,7 +462,7 @@ draw_rect(int x, int y, int w, int h, Uint8 v)
 }
 
 static void
-draw_glyph(int x, int y, int ch, Uint8 v)
+draw_glyph(int x, int y, int ch, Uint8 v, int scale)
 {
     const char *p = strchr(FontChars, ch);
     int gi, r, b;
@@ -635,24 +473,23 @@ draw_glyph(int x, int y, int ch, Uint8 v)
     for (r = 0; r < 5; r++) {
         for (b = 0; b < 3; b++) {
             if ((Font[gi][r] >> b) & 1) {
-                draw_rect(x + (2 - b) * FONT_SCALE, y + r * FONT_SCALE,
-                          FONT_SCALE, FONT_SCALE, v);
+                draw_rect(x + (2 - b) * scale, y + r * scale, scale, scale, v);
             }
         }
     }
 }
 
 static void
-draw_label(const SDL_Rect *area, const char *label, Uint8 v)
+draw_label(const SDL_Rect *area, const char *label, Uint8 v, int scale)
 {
     int len = (int)strlen(label);
-    int w = len * 4 * FONT_SCALE - FONT_SCALE;  /* 3px glyph + 1px gap */
-    int h = 5 * FONT_SCALE;
+    int w = (len * 4 - 1) * scale;
+    int h = 5 * scale;
     int x = area->x + (area->w - w) / 2;
     int y = area->y + (area->h - h) / 2;
     int i;
     for (i = 0; i < len; i++) {
-        draw_glyph(x + i * 4 * FONT_SCALE, y, label[i], v);
+        draw_glyph(x + i * 4 * scale, y, label[i], v, scale);
     }
 }
 
@@ -661,7 +498,7 @@ draw_text(int x, int y, const char *text, Uint8 v)
 {
     int i;
     for (i = 0; text[i]; i++) {
-        draw_glyph(x + i * 4 * FONT_SCALE, y, text[i], v);
+        draw_glyph(x + i * 4 * FONT_SCALE, y, text[i], v, FONT_SCALE);
     }
 }
 
@@ -720,77 +557,45 @@ sd_rrect(double px, double py, const void *ctx)
 /* ------------------------------------------------------------------ */
 /* overlay rendering */
 
-/* Genshin-style floating joystick: translucent ring base (only while a
-   finger holds it) plus a solid head that follows the drag. Same palette
-   treatment as the action buttons: dark translucent fill, light outline,
-   brighter border while a direction is engaged. */
 static void
-draw_joystick(void)
+draw_arrow(const SDL_Rect *area, int scancode, Uint8 color)
 {
-    int xx, yy;
-    double R, hr, travel;
-    Uint8 headBorder;
-
-    if (!Joy.active) {
-        return;
-    }
-    R = joy_pts(JOY_BASE_R_PTS);
-    hr = joy_pts(JOY_HEAD_R_PTS);
-    travel = R - hr;
-    if (travel < 0) {
-        travel = 0;
-    }
-
-    /* base: translucent fill disc + light ring outline */
-    for (yy = (int)(Joy.baseY - R - 2); yy <= (int)(Joy.baseY + R + 2); yy++) {
-        for (xx = (int)(Joy.baseX - R - 2); xx <= (int)(Joy.baseX + R + 2); xx++) {
-            double dx = xx + 0.5 - Joy.baseX;
-            double dy = yy + 0.5 - Joy.baseY;
-            double d = sqrt(dx * dx + dy * dy) - R;
-            if (d >= -2.6 && d < 0.6) {
-                put_px(xx, yy, ColBorderI);
-            } else if (d < -2.6) {
-                blend_px(xx, yy, LUTFill);
-            }
-        }
-    }
-
-    /* head: solid light disc; the border brightens once a direction is on */
-    headBorder = Joy.dir != ARROW_NONE ? ColBorderPressI : ColBorderI;
-    for (yy = (int)(Joy.headY - hr - 2); yy <= (int)(Joy.headY + hr + 2); yy++) {
-        for (xx = (int)(Joy.headX - hr - 2); xx <= (int)(Joy.headX + hr + 2); xx++) {
-            double dx = xx + 0.5 - Joy.headX;
-            double dy = yy + 0.5 - Joy.headY;
-            double d = sqrt(dx * dx + dy * dy) - hr;
-            if (d >= -2.2 && d < 0.6) {
-                put_px(xx, yy, headBorder);
-            } else if (d < -2.2) {
-                put_px(xx, yy, ColGlyphI);
+    static const Uint8 arrows[][5] = {
+        {0x04, 0x06, 0x1f, 0x06, 0x04},
+        {0x04, 0x0c, 0x1f, 0x0c, 0x04},
+        {0x04, 0x04, 0x1f, 0x0e, 0x04},
+        {0x04, 0x0e, 0x1f, 0x04, 0x04},
+    };
+    const Uint8 *arrow = arrows[scancode - MOG_SCAN_RIGHT];
+    const int scale = 5;
+    const int x = area->x + (area->w - 5 * scale) / 2;
+    const int y = area->y + (area->h - 5 * scale) / 2;
+    for (int row = 0; row < 5; row++) {
+        for (int col = 0; col < 5; col++) {
+            if (arrow[row] & (1 << (4 - col))) {
+                draw_rect(x + col * scale, y + row * scale, scale, scale, color);
             }
         }
     }
 }
 
 static void
-draw_action_button(TouchButton *btn)
+draw_button(const TouchButton *btn)
 {
-    Uint8 border = btn->pressed ? ColBorderPressI : ColBorderI;
-    const Uint8 *lut = btn->pressed ? LUTPress : LUTFill;
-    Uint8 glyph = btn->pressed ? ColBorderPressI : ColGlyphI;
+    const bool jump = btn->sym == MOG_KC_JUMP;
+    const Uint8 border = btn->touches ? ColBorderPressI : (jump ? ColJumpI : ColBorderI);
+    const Uint8 glyph = btn->touches ? ColBorderPressI : (jump ? ColJumpI : ColGlyphI);
+    const Uint8 *lut = jump ? (btn->touches ? LUTJumpPress : LUTJump)
+                            : (btn->touches ? LUTPress : LUTFill);
 
-    if (btn->shape == SHAPE_CIRCLE) {
-        draw_sd_shape(sd_circle, &btn->hit,
-                      btn->hit.x, btn->hit.y,
-                      btn->hit.x + btn->hit.w, btn->hit.y + btn->hit.h,
-                      lut, border);
+    draw_sd_shape(btn->shape == SHAPE_CIRCLE ? sd_circle : sd_rrect, &btn->hit,
+                  btn->hit.x, btn->hit.y,
+                  btn->hit.x + btn->hit.w, btn->hit.y + btn->hit.h,
+                  lut, border);
+    if (btn->shape == SHAPE_DIRECTION) {
+        draw_arrow(&btn->hit, btn->scancode, glyph);
     } else {
-        draw_sd_shape(sd_rrect, &btn->hit,
-                      btn->hit.x, btn->hit.y,
-                      btn->hit.x + btn->hit.w, btn->hit.y + btn->hit.h,
-                      lut, border);
-    }
-    if (btn->label[0]) {
-        draw_label(&btn->hit, btn->label, glyph);
+        draw_label(&btn->hit, btn->label, glyph, jump ? 4 : FONT_SCALE);
     }
 }
 
@@ -808,7 +613,7 @@ draw_debug(SDL_Surface *screen)
     /* one bright dot per active touch at its mapped surface coordinate:
        green = SDL2 event watch path, orange = UIKit fallback path */
     for (i = 0; i < MAX_TOUCH_SLOTS; i++) {
-        if (TouchSlots[i].fingerId != -1) {
+        if (TouchSlots[i].source != -1) {
             draw_rect(TouchSlots[i].x - 3, TouchSlots[i].y - 3, 7, 7,
                       TouchSlots[i].source == 0 ? ColDotSDL2I : ColDotUIKI);
         }
@@ -825,6 +630,21 @@ draw_debug(SDL_Surface *screen)
 
 /* ------------------------------------------------------------------ */
 
+static void
+enable_integer_scaling(void *sdl2)
+{
+    SDL2_GetWindowFromIDFn get_window = (SDL2_GetWindowFromIDFn)dlsym(sdl2, "SDL_GetWindowFromID");
+    SDL2_GetRendererFn get_renderer = (SDL2_GetRendererFn)dlsym(sdl2, "SDL_GetRenderer");
+    SDL2_RenderSetIntegerScaleFn set_scale = (SDL2_RenderSetIntegerScaleFn)dlsym(sdl2, "SDL_RenderSetIntegerScale");
+    if (get_window && get_renderer && set_scale) {
+        SDL_Window *window = get_window(1);
+        SDL_Renderer *renderer = window ? get_renderer(window) : NULL;
+        if (renderer) {
+            set_scale(renderer, SDL_TRUE);
+        }
+    }
+}
+
 void
 mog_ios_touch_init(void)
 {
@@ -834,18 +654,8 @@ mog_ios_touch_init(void)
     for (i = 0; i < MAX_TOUCH_SLOTS; i++) {
         TouchSlots[i].fingerId = -1;
         TouchSlots[i].button = -1;
-        TouchSlots[i].joy = 0;
+        TouchSlots[i].source = -1;
     }
-
-    /* the four direction keys the joystick drives */
-    DirKeys[ARROW_UP - 1].scancode = MOG_SCAN_UP;
-    DirKeys[ARROW_UP - 1].sym = MOG_KC_UP;
-    DirKeys[ARROW_DOWN - 1].scancode = MOG_SCAN_DOWN;
-    DirKeys[ARROW_DOWN - 1].sym = MOG_KC_DOWN;
-    DirKeys[ARROW_LEFT - 1].scancode = MOG_SCAN_LEFT;
-    DirKeys[ARROW_LEFT - 1].sym = MOG_KC_LEFT;
-    DirKeys[ARROW_RIGHT - 1].scancode = MOG_SCAN_RIGHT;
-    DirKeys[ARROW_RIGHT - 1].sym = MOG_KC_RIGHT;
 
     /* touch diagnostics (dots + status line) are OFF by default now that
        the touch path is confirmed; set MOG_TOUCH_DIAG=1 to re-enable */
@@ -858,6 +668,7 @@ mog_ios_touch_init(void)
        returns the same handle and avoids any link-time symbol collision. */
     sdl2 = dlopen("@executable_path/libSDL2-2.0.0.dylib", RTLD_NOW);
     if (sdl2 != NULL) {
+        enable_integer_scaling(sdl2);
         SDL2_AddEventWatch = (SDL2_AddEventWatchFn)dlsym(sdl2, "SDL_AddEventWatch");
         SDL2_PushEvent = (SDL2_PushEventFn)dlsym(sdl2, "SDL_PushEvent");
         if (SDL2_AddEventWatch != NULL && SDL2_PushEvent != NULL) {
@@ -892,12 +703,12 @@ mog_ios_touch_draw(SDL_Surface *screen)
     if (!ColorsReady) {
         build_lut(screen, LUTFill, 20, 24, 32, 120);
         build_lut(screen, LUTPress, 70, 130, 255, 170);
-        ColBorder = SDL_MapRGB(screen->format, 190, 195, 205);
-        ColBorderPress = SDL_MapRGB(screen->format, 255, 255, 255);
-        ColGlyph = SDL_MapRGB(screen->format, 230, 230, 235);
-        ColBorderI = (Uint8)ColBorder;
-        ColBorderPressI = (Uint8)ColBorderPress;
-        ColGlyphI = (Uint8)ColGlyph;
+        build_lut(screen, LUTJump, 102, 65, 24, 150);
+        build_lut(screen, LUTJumpPress, 225, 151, 56, 195);
+        ColBorderI = (Uint8)SDL_MapRGB(screen->format, 190, 195, 205);
+        ColBorderPressI = (Uint8)SDL_MapRGB(screen->format, 255, 255, 255);
+        ColGlyphI = (Uint8)SDL_MapRGB(screen->format, 230, 230, 235);
+        ColJumpI = (Uint8)SDL_MapRGB(screen->format, 255, 213, 137);
         ColDotSDL2I = (Uint8)SDL_MapRGB(screen->format, 60, 255, 120);
         ColDotUIKI = (Uint8)SDL_MapRGB(screen->format, 255, 170, 40);
         ColStatusI = (Uint8)SDL_MapRGB(screen->format, 255, 225, 120);
@@ -916,9 +727,8 @@ mog_ios_touch_draw(SDL_Surface *screen)
     }
     DrawSurf = screen;
 
-    draw_joystick();
     for (i = 0; i < (int)N_BUTTONS; i++) {
-        draw_action_button(&Buttons[i]);
+        draw_button(&Buttons[i]);
     }
     draw_debug(screen);
 

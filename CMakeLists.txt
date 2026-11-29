@@ -87,9 +87,10 @@ if (SDL_SOUND_FOUND)
 endif()
 
 if (MOG_IOS)
-	get_filename_component(MOG_IOS_ROOT "${CMAKE_SOURCE_DIR}/.." ABSOLUTE)
-	set(IOS_DEPS "${MOG_IOS_ROOT}/deps-ios/ios/${MOG_IOS_SDK}")
-	set(IOS_SRC  "${MOG_IOS_ROOT}/deps-ios/src")
+	enable_language(OBJCXX)
+	set(MOG_IOS_DEPS_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../deps-ios" CACHE PATH "iOS dependencies root")
+	set(IOS_DEPS "${MOG_IOS_DEPS_ROOT}/ios/${MOG_IOS_SDK}")
+	set(IOS_SRC  "${MOG_IOS_DEPS_ROOT}/src")
 
 	set(IOS_SOURCES
 		sources/ios/ios_touch.h
@@ -202,7 +203,7 @@ if (MOG_IOS)
 	set_target_properties(MazeOfGalious PROPERTIES MACOSX_BUNDLE_BUNDLE_VERSION "${MOG_VERSION}")
 	set_target_properties(MazeOfGalious PROPERTIES OUTPUT_NAME "Maze of Galious")
 	# the bundled libSDL2-2.0.0.dylib has an @rpath install name
-	set_target_properties(MazeOfGalious PROPERTIES LINK_OPTIONS "-Wl,-rpath,@executable_path")
+	set_target_properties(MazeOfGalious PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "@executable_path")
 
 elseif (APPLE)
 	source_group("macos" REGULAR_EXPRESSION "${CMAKE_CURRENT_SOURCE_DIR}/build/osx/Maze of Galious/SDLMain.+")

@@ -709,6 +709,17 @@ void GameInGameCycle(int dx,int dy)
 
 	if (pers_state!=S_JUMPING) jumping_from_elevator=false;
 
+#ifdef MOG_IOS
+	const SDLKey jump_key=SDLK_F13;
+	const bool can_jump=!in_lava;
+#else
+	const SDLKey jump_key=UP_KEY;
+	const bool can_jump=!escalera_up && !in_lava;
+#endif
+	const bool jump_held=keyboard[jump_key];
+	const bool start_jump=jump_held && !old_keyboard[jump_key] && can_jump;
+	const bool start_climb=keyboard[UP_KEY] && !old_keyboard[UP_KEY] && escalera_up && !start_jump;
+
 	if (freezed>0) {
 		freezed--;
 		if ((freezed&0x01)==0) {
@@ -739,7 +750,7 @@ void GameInGameCycle(int dx,int dy)
 						pers_right=true;
 					} /* if */ 
 				} /* if */ 
-				if (keyboard[UP_KEY] && !old_keyboard[UP_KEY] && !escalera_up && !in_lava) {
+				if (start_jump) {
 					pers_state=S_JUMPING;
 					if (character_over_vertical_lever) jumping_from_elevator=true;
 					pers_substate=0;
@@ -748,7 +759,7 @@ void GameInGameCycle(int dx,int dy)
 					if (keyboard[RIGHT_KEY] && !old_keyboard[LEFT_KEY]) jump_inertia=1;
 					Sound_play(S_jump); 
 				} /* if */ 
-				if (keyboard[UP_KEY] && !old_keyboard[UP_KEY] && escalera_up) {
+				if (start_climb) {
 					pers_state=S_UP_LADDER;
 					pers_substate=0;
 					next_x=object[escalera_up_i].x;
@@ -813,14 +824,14 @@ void GameInGameCycle(int dx,int dy)
 					if (!keyboard[LEFT_KEY]) pers_state=S_QUIET;
 										else pers_state=S_WALKING_LEFT;
 				} /* if */ 
-				if (keyboard[UP_KEY] && !old_keyboard[UP_KEY] && !escalera_up && !in_lava) {
+				if (start_jump) {
 					Sound_play(S_jump);
 					pers_state=S_JUMPING;
 					if (character_over_vertical_lever) jumping_from_elevator=true;
 					pers_substate=0;
 					jump_inertia=1;
 				} /* if */ 
-				if (keyboard[UP_KEY] && !old_keyboard[UP_KEY] && escalera_up) {
+				if (start_climb) {
 					pers_state=S_UP_LADDER;
 					pers_substate=0;
 					next_x=object[escalera_up_i].x;
@@ -886,14 +897,14 @@ void GameInGameCycle(int dx,int dy)
 					if (!keyboard[RIGHT_KEY]) pers_state=S_QUIET;
 						 			     else pers_state=S_WALKING_RIGHT;
 				} /* if */ 
-				if (keyboard[UP_KEY] && !old_keyboard[UP_KEY] && !escalera_up && !in_lava) {
+				if (start_jump) {
 					Sound_play(S_jump);
 					pers_state=S_JUMPING;
 					if (character_over_vertical_lever) jumping_from_elevator=true;
 					pers_substate=0;
 					jump_inertia=-1;
 				} /* if */ 
-				if (keyboard[UP_KEY] && !old_keyboard[UP_KEY] && escalera_up) {
+				if (start_climb) {
 					pers_state=S_UP_LADDER;
 					pers_substate=0;
 					next_x=object[escalera_up_i].x;
@@ -1097,7 +1108,7 @@ void GameInGameCycle(int dx,int dy)
 				pers_pos=2;
 				if (!previous_y_collision) {
 					if (character==0) {
-						if (!keyboard[UP_KEY] && pers_substate<11) pers_substate=11;
+						if (!jump_held && pers_substate<11) pers_substate=11;
 						if (in_water) {
 							if (pers_substate== 0) next_y=pers_y-TILE_UNIT*2;
 							if (pers_substate== 1) next_y=pers_y-(TILE_UNIT/2)*3;
@@ -1234,7 +1245,7 @@ void GameInGameCycle(int dx,int dy)
 		case S_STOPPED_JUMPING:
 				pers_pos=2;
 				if (character==0) 
-					if (!keyboard[UP_KEY] && pers_substate<11) pers_substate=11;
+					if (!jump_held && pers_substate<11) pers_substate=11;
 				if (character==1) 
 					if (pers_substate==8) pers_substate=11;
 
@@ -1482,7 +1493,7 @@ void GameInGameCycle(int dx,int dy)
 				} /* if */ 
 
 				if (character==0) {
-					if (!keyboard[UP_KEY] && pers_substate<11) pers_substate=11;
+					if (!jump_held && pers_substate<11) pers_substate=11;
 					if (in_water) {
 						if (pers_substate== 0) next_y=pers_y-(TILE_UNIT/2)*4;
 						if (pers_substate== 1) next_y=pers_y-(TILE_UNIT/2)*3;
@@ -1594,7 +1605,7 @@ void GameInGameCycle(int dx,int dy)
 				} /* if */ 
 
 				if (character==0) 
-					if (!keyboard[UP_KEY] && pers_substate<11) pers_substate=11;
+					if (!jump_held && pers_substate<11) pers_substate=11;
 				if (character==1) 
 					if (pers_substate==8) pers_substate=11;
 

@@ -36,7 +36,7 @@ int COLOUR_DEPTH = 8;
 
 #define TRANSPARANT_COLOR (0)
 
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(MOG_IOS)
 bool fullscreen = false;
 #else
 bool fullscreen = true;
