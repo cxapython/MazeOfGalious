@@ -2343,6 +2343,24 @@ void GameCycle(BYTE *screen,int dx,int dy)
 		physic_y[1]=GAME_VIEW_Y;
 		physic_dx[1]=640;
 		physic_dy[1]=400-GAME_VIEW_Y;
+
+#ifdef MOG_IOS
+		if (zx == dx) {
+			const int hud_height = 50;
+			logic_x[1] = GAME_VIEW_X;
+			logic_dx[1] = 32 * TILE_SIZE_X;
+			logic_dy[1] = 20 * TILE_SIZE_Y;
+
+			physic_dy[0] = hud_height;
+			physic_dx[0] = dx * hud_height / GAME_VIEW_Y;
+			physic_x[0] = (dx - physic_dx[0]) / 2;
+
+			physic_y[1] = hud_height;
+			physic_dy[1] = dy - hud_height;
+			physic_dx[1] = logic_dx[1] * physic_dy[1] / logic_dy[1];
+			physic_x[1] = (dx - physic_dx[1]) / 2;
+		}
+#endif
 	
 	} else {
 		logic_dx[0]=physic_dx[0]=640;
