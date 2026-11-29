@@ -122,7 +122,7 @@ enum {
 enum { BTN_UP, BTN_DOWN, BTN_LEFT, BTN_RIGHT, BTN_ATTACK, BTN_JUMP, BTN_SUB, BTN_ITEM, BTN_PAUSE, BTN_ESCAPE };
 
 typedef struct {
-    SDL_Rect hit;
+    SDL_Rect area;
     int scancode;   /* SDL2 scancode to inject */
     int sym;        /* SDL2 keycode to inject */
     const char *label;
@@ -144,39 +144,31 @@ static TouchButton Buttons[] = {
 #define N_BUTTONS (sizeof(Buttons) / sizeof(Buttons[0]))
 
 static int CanvasWidth, CanvasHeight;
+static SDL_Rect DPad;
 
 static void
 place_button(int button, int x, int y, int width, int height)
 {
-    Buttons[button].hit = {(Sint16)x, (Sint16)y, (Uint16)width, (Uint16)height};
+    Buttons[button].area = {(Sint16)x, (Sint16)y, (Uint16)width, (Uint16)height};
 }
 
 static void
 layout_buttons(int game_width, int inset)
 {
-    const int gutter = (CanvasWidth - game_width) / 2;
-    const int margin = SDL_max(12, inset + 6);
-    const int available = gutter - margin;
-    const int center_gap = 22;
-    const int direction = SDL_max(38, SDL_min(46, (available - center_gap) / 2));
-    const int center = margin + direction + center_gap / 2;
-    const int bottom = CanvasHeight - 20;
-    place_button(BTN_UP, center - direction / 2, bottom - 154, direction, 44);
-    place_button(BTN_LEFT, margin, bottom - 105, direction, 46);
-    place_button(BTN_RIGHT, margin + direction + center_gap, bottom - 105, direction, 46);
-    place_button(BTN_DOWN, center - (direction + 6) / 2, bottom - 54, direction + 6, 54);
-
-    const int gap = 6;
-    const int action = SDL_max(38, SDL_min(52, (available - gap - 10) / 2));
-    const int jump = action + 10;
-    const int outer = CanvasWidth - margin - jump;
-    const int inner = outer - gap - action;
-    place_button(BTN_ATTACK, inner, bottom - 54, action, 54);
-    place_button(BTN_JUMP, outer, bottom - 64, jump, 64);
-    place_button(BTN_ITEM, inner, bottom - 114, action, 44);
-    place_button(BTN_SUB, outer, bottom - 114, jump, 44);
-    place_button(BTN_ESCAPE, margin, 22, 48, 34);
-    place_button(BTN_PAUSE, CanvasWidth - margin - 48, 22, 48, 34);
+    const int game_left = (CanvasWidth - game_width) / 2;
+    const int left = SDL_max(game_left, inset + 6 - 9);
+    const int right = CanvasWidth - left;
+    DPad = {(Sint16)(left + 12), 190, 200, 200};
+    place_button(BTN_UP, left + 77, 190, 70, 65);
+    place_button(BTN_DOWN, left + 77, 325, 70, 65);
+    place_button(BTN_LEFT, left + 12, 255, 65, 70);
+    place_button(BTN_RIGHT, left + 147, 255, 65, 70);
+    place_button(BTN_ATTACK, right - 195, 302, 90, 90);
+    place_button(BTN_JUMP, right - 109, 253, 100, 100);
+    place_button(BTN_SUB, right - 100, 189, 75, 49);
+    place_button(BTN_ITEM, right - 178, 189, 71, 49);
+    place_button(BTN_ESCAPE, left + 12, 24, 64, 40);
+    place_button(BTN_PAUSE, right - 76, 24, 64, 40);
 }
 
 /* ------------------------------------------------------------------ */
@@ -249,17 +241,74 @@ static struct {
 /* ------------------------------------------------------------------ */
 /* shared finger handling (SDL2 event watch + UIKit fallback) */
 
+static double
+sd_rbox(double x, double y, double center_x, double center_y, double half_width, double half_height, double radius)
+{
+    const double dx = fabs(x - center_x) - (half_width - radius);
+    const double dy = fabs(y - center_y) - (half_height - radius);
+    const double outside_x = SDL_max(dx, 0.0);
+    const double outside_y = SDL_max(dy, 0.0);
+    return sqrt(outside_x * outside_x + outside_y * outside_y) + SDL_min(SDL_max(dx, dy), 0.0) - radius;
+}
+
+static double
+dpad_distance(double x, double y)
+{
+    const double center_x = DPad.x + DPad.w / 2.0;
+    const double center_y = DPad.y + DPad.h / 2.0;
+    const double horizontal = sd_rbox(x, y, center_x, center_y, DPad.w / 2.0, 35, 12);
+    const double vertical = sd_rbox(x, y, center_x, center_y, 35, DPad.h / 2.0, 12);
+    return SDL_min(horizontal, vertical);
+}
+
+static int
+dpad_direction(double x, double y)
+{
+    const double dx = x - (DPad.x + DPad.w / 2.0);
+    const double dy = y - (DPad.y + DPad.h / 2.0);
+    if (fabs(dx) <= 14 && fabs(dy) <= 14) {
+        return -1;
+    }
+    if (fabs(dx) > fabs(dy)) {
+        return dx < 0 ? BTN_LEFT : BTN_RIGHT;
+    }
+    return dy < 0 ? BTN_UP : BTN_DOWN;
+}
+
+static bool
+is_primary_action(int button)
+{
+    return button == BTN_ATTACK || button == BTN_JUMP;
+}
+
+static double
+action_distance(int button, double x, double y)
+{
+    const SDL_Rect &area = Buttons[button].area;
+    const double half_height = area.h / 2.0;
+    const double radius = is_primary_action(button) ? half_height : 16.0;
+    return sd_rbox(x, y, area.x + area.w / 2.0, area.y + half_height, area.w / 2.0, half_height, radius);
+}
+
 static int
 hit_button(int x, int y)
 {
-    int i;
-    for (i = 0; i < (int)N_BUTTONS; i++) {
-        if (x >= Buttons[i].hit.x && x < Buttons[i].hit.x + Buttons[i].hit.w &&
-            y >= Buttons[i].hit.y && y < Buttons[i].hit.y + Buttons[i].hit.h) {
-            return i;
+    if (x < 0 || y < 0 || x >= CanvasWidth || y >= CanvasHeight) {
+        return -1;
+    }
+    if (dpad_distance(x, y) < 9) {
+        return dpad_direction(x, y);
+    }
+    int hit = -1;
+    double nearest = 8;
+    for (int button = BTN_ATTACK; button < (int)N_BUTTONS; button++) {
+        const double distance = action_distance(button, x, y);
+        if (distance < nearest) {
+            hit = button;
+            nearest = distance;
         }
     }
-    return -1;
+    return hit;
 }
 
 static void
@@ -483,42 +532,30 @@ draw_text(int x, int y, const char *text, Uint8 v)
     }
 }
 
-/* signed distance to a rounded box centered at (cx,cy) with half extents
-   hw/hh and corner radius r; negative inside */
-static double
-sd_rbox(double px, double py, double cx, double cy, double hw, double hh, double r)
-{
-    double qx = fabs(px - cx) - (hw - r);
-    double qy = fabs(py - cy) - (hh - r);
-    double ax = qx > 0 ? qx : 0;
-    double ay = qy > 0 ? qy : 0;
-    double m = qx > qy ? qx : qy;
-    return sqrt(ax * ax + ay * ay) + (m < 0 ? m : 0) - r;
-}
-
 static void
-draw_button_base(const TouchButton *button, bool jump)
+draw_action(int button)
 {
-    const SDL_Rect &area = button->hit;
-    const double center_x = area.x + area.w / 2.0;
-    const double center_y = area.y + area.h / 2.0;
-    const Uint8 *fill = jump ? (button->touches ? LUTJumpPress : LUTJump)
-                            : (button->touches ? LUTPress : LUTFill);
+    const TouchButton &control = Buttons[button];
+    const SDL_Rect &area = control.area;
+    const bool jump = button == BTN_JUMP;
+    const Uint8 *fill = jump ? (control.touches ? LUTJumpPress : LUTJump)
+                            : (control.touches ? LUTPress : LUTFill);
     const Uint8 *edge = jump ? LUTJumpEdge : LUTEdge;
     const Uint8 highlight = jump ? ColJumpI : ColBorderPressI;
-    for (int row = area.y + 1; row < area.y + area.h - 1; row++) {
-        for (int col = area.x + 1; col < area.x + area.w - 1; col++) {
-            const double distance = sd_rbox(col + 0.5, row + 0.5, center_x, center_y,
-                                            area.w / 2.0 - 1, area.h / 2.0 - 1, 11);
+    for (int row = area.y; row < area.y + area.h; row++) {
+        for (int col = area.x; col < area.x + area.w; col++) {
+            const double distance = action_distance(button, col + 0.5, row + 0.5);
             if (distance < 0.0) {
-                if (button->touches && distance >= -1.4) {
+                if (control.touches && distance >= -1.6) {
                     put_px(col, row, highlight);
                 } else {
-                    blend_px(col, row, distance >= -1.4 ? edge : fill);
+                    blend_px(col, row, distance >= -1.6 ? edge : fill);
                 }
             }
         }
     }
+    const Uint8 glyph = jump ? ColJumpI : (control.touches ? ColBorderPressI : ColGlyphI);
+    draw_label(&area, control.label, glyph, is_primary_action(button) ? 4 : FONT_SCALE);
 }
 
 static double
@@ -539,24 +576,24 @@ draw_arrow(const TouchButton *btn)
     static const int axes[][2] = {
         {1, 0}, {-1, 0}, {0, 1}, {0, -1},
     };
-    const SDL_Rect &area = btn->hit;
+    const SDL_Rect &area = btn->area;
     const double center_x = area.x + area.w / 2.0;
     const double center_y = area.y + area.h / 2.0;
     const int *axis = axes[btn->scancode - MOG_SCAN_RIGHT];
     const Uint8 arrow = btn->touches ? ColBorderPressI : ColGlyphI;
 
-    for (int row = (int)center_y - 13; row < center_y + 13; row++) {
-        for (int col = (int)center_x - 13; col < center_x + 13; col++) {
+    for (int row = (int)center_y - 16; row < center_y + 16; row++) {
+        for (int col = (int)center_x - 16; col < center_x + 16; col++) {
             const double offset_x = col + 0.5 - center_x;
             const double offset_y = row + 0.5 - center_y;
             const double along = offset_x * axis[0] + offset_y * axis[1];
             const double across = fabs(offset_y * axis[0] - offset_x * axis[1]);
-            const double shaft = hypot(across, along - fmin(8.0, fmax(-10.0, along)));
-            const double tip = segment_distance(along, across, 1.0, 7.0, 8.0, 0.0);
+            const double shaft = hypot(across, along - fmin(10.0, fmax(-12.0, along)));
+            const double tip = segment_distance(along, across, 1.0, 9.0, 10.0, 0.0);
             const double distance = fmin(shaft, tip);
-            if (distance < 1.65) {
+            if (distance < 1.9) {
                 put_px(col, row, arrow);
-            } else if (distance < 2.45) {
+            } else if (distance < 2.7) {
                 blend_px(col, row, LUTArrowEdge);
             }
         }
@@ -564,15 +601,24 @@ draw_arrow(const TouchButton *btn)
 }
 
 static void
-draw_button(const TouchButton *btn)
+draw_dpad()
 {
-    const bool jump = btn->sym == MOG_KC_JUMP;
-    draw_button_base(btn, jump);
-    if (btn->label == NULL) {
-        draw_arrow(btn);
-    } else {
-        const Uint8 glyph = jump ? ColJumpI : (btn->touches ? ColBorderPressI : ColGlyphI);
-        draw_label(&btn->hit, btn->label, glyph, jump ? 3 : FONT_SCALE);
+    for (int row = DPad.y; row < DPad.y + DPad.h; row++) {
+        for (int col = DPad.x; col < DPad.x + DPad.w; col++) {
+            const double distance = dpad_distance(col + 0.5, row + 0.5);
+            if (distance < 0.0) {
+                const int direction = dpad_direction(col + 0.5, row + 0.5);
+                const bool pressed = direction >= 0 && Buttons[direction].touches;
+                if (pressed && distance >= -1.6) {
+                    put_px(col, row, ColBorderPressI);
+                } else {
+                    blend_px(col, row, distance >= -1.6 ? LUTEdge : (pressed ? LUTPress : LUTFill));
+                }
+            }
+        }
+    }
+    for (int direction = BTN_UP; direction <= BTN_RIGHT; direction++) {
+        draw_arrow(&Buttons[direction]);
     }
 }
 
@@ -714,12 +760,12 @@ mog_ios_touch_draw(SDL_Surface *screen)
     const SDL_Palette *palette = screen->format->palette;
     if (!ColorsReady || memcmp(OverlayPalette, palette->colors, sizeof(OverlayPalette)) != 0) {
         memcpy(OverlayPalette, palette->colors, sizeof(OverlayPalette));
-        build_lut(screen, LUTFill, 37, 52, 70, 135);
-        build_lut(screen, LUTPress, 84, 145, 210, 155);
-        build_lut(screen, LUTJump, 123, 85, 31, 135);
-        build_lut(screen, LUTJumpPress, 225, 151, 56, 182);
-        build_lut(screen, LUTEdge, 157, 182, 207, 145);
-        build_lut(screen, LUTJumpEdge, 229, 176, 89, 170);
+        build_lut(screen, LUTFill, 37, 52, 70, 46);
+        build_lut(screen, LUTPress, 84, 145, 210, 112);
+        build_lut(screen, LUTJump, 123, 85, 31, 54);
+        build_lut(screen, LUTJumpPress, 225, 151, 56, 128);
+        build_lut(screen, LUTEdge, 157, 182, 207, 96);
+        build_lut(screen, LUTJumpEdge, 229, 176, 89, 112);
         build_lut(screen, LUTArrowEdge, 230, 230, 235, 120);
         ColBorderPressI = (Uint8)SDL_MapRGB(screen->format, 255, 255, 255);
         ColGlyphI = (Uint8)SDL_MapRGB(screen->format, 230, 230, 235);
@@ -735,8 +781,9 @@ mog_ios_touch_draw(SDL_Surface *screen)
     }
     DrawSurf = screen;
 
-    for (i = 0; i < (int)N_BUTTONS; i++) {
-        draw_button(&Buttons[i]);
+    draw_dpad();
+    for (i = BTN_ATTACK; i < (int)N_BUTTONS; i++) {
+        draw_action(i);
     }
     draw_debug(screen);
 
