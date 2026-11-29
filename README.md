@@ -18,6 +18,12 @@ make               # 生成 arm64 的 Maze of Galious.app
 
 本地有完整 Xcode 和 iPhoneOS SDK 时，可运行 `bash build/ios/build-ipa.sh`，产物在 `dist/`。
 
+如果已单独准备 iPhoneOS SDK，也可以用 Xcode 命令行工具和 CMake 交叉编译，无需更改 `xcode-select`：
+
+```bash
+IPHONEOS_SDK_PATH=work/sdk/iPhoneOS18.4.sdk bash build/ios/build-ipa.sh
+```
+
 iOS 左侧是固定的上、下、左、右键：上、下用于爬梯和菜单导航。右侧金色 `JMP` 是独立跳跃键，可以和方向键同时按。桌面键盘操作不变。
 
 ## 按键

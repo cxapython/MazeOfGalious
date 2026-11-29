@@ -8,10 +8,15 @@ prefix="$deps/ios/device"
 src="$deps/src"
 output="$root/dist/MazeOfGalious-0.63-ios-arm64-zh.ipa"
 
-if ! sdk=$(xcrun --sdk iphoneos --show-sdk-path 2>/dev/null); then
-    echo 'iPhoneOS SDK not found. Select a full Xcode installation.' >&2
+sdk=${IPHONEOS_SDK_PATH:-}
+if [[ -z "$sdk" ]]; then
+    sdk=$(xcrun --sdk iphoneos --show-sdk-path 2>/dev/null || true)
+fi
+if [[ -z "$sdk" || ! -f "$sdk/SDKSettings.plist" && ! -f "$sdk/SDKSettings.json" ]]; then
+    echo 'iPhoneOS SDK not found. Set IPHONEOS_SDK_PATH or select a full Xcode installation.' >&2
     exit 1
 fi
+sdk=$(cd "$sdk" && pwd -P)
 
 mkdir -p "$src" "$root/dist"
 
@@ -74,7 +79,7 @@ ditto --norsrc "$prefix/lib/libSDL2-2.0.0.dylib" "$app/libSDL2-2.0.0.dylib"
 plutil -lint "$app/Info.plist"
 otool -L "$app/Maze of Galious" | grep -F '@rpath/libSDL2-2.0.0.dylib'
 for binary in "$app/Maze of Galious" "$app/libSDL2-2.0.0.dylib"; do
-    xcrun lipo -verify_arch arm64 "$binary"
+    xcrun lipo "$binary" -verify_arch arm64
     xcrun vtool -show-build "$binary" | grep -E 'platform[[:space:]]+IOS$'
 done
 
