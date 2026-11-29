@@ -143,6 +143,9 @@ if (MOG_IOS)
 	# it dlopens the bundled SDL2 dylib.
 	add_library(mog_ios_sdl12compat OBJECT ${IOS_SRC}/sdl12-compat/src/SDL12_compat.c)
 	target_compile_definitions(mog_ios_sdl12compat PRIVATE _THREAD_SAFE)
+	target_compile_options(mog_ios_sdl12compat PRIVATE
+		-include "${CMAKE_CURRENT_SOURCE_DIR}/build/ios/sdl12-opengl.h"
+	)
 	target_include_directories(mog_ios_sdl12compat PRIVATE
 		${IOS_SRC}/sdl12-compat/src		# SDL20_syms.h
 		${IOS_DEPS}/include/SDL2			# SDL2 headers (SDL.h, SDL_opengles2.h)
