@@ -156,15 +156,18 @@ static void
 layout_buttons(int game_width, int inset)
 {
     const int game_left = (CanvasWidth - game_width) / 2;
-    const int left = SDL_max(game_left, inset + 6 - 9);
-    const int right = CanvasWidth - left;
+    const int direction_width = 65;
+    const int jump_diameter = 100;
+    const int safe_origin = SDL_max(0, inset + 6 - 9);
+    const int left = SDL_max(game_left - direction_width, safe_origin);
+    const int right = CanvasWidth - SDL_max(game_left - jump_diameter, safe_origin);
     DPad = {(Sint16)(left + 12), 190, 200, 200};
     place_button(BTN_UP, left + 77, 190, 70, 65);
     place_button(BTN_DOWN, left + 77, 325, 70, 65);
-    place_button(BTN_LEFT, left + 12, 255, 65, 70);
-    place_button(BTN_RIGHT, left + 147, 255, 65, 70);
+    place_button(BTN_LEFT, left + 12, 255, direction_width, 70);
+    place_button(BTN_RIGHT, left + 147, 255, direction_width, 70);
     place_button(BTN_ATTACK, right - 195, 302, 90, 90);
-    place_button(BTN_JUMP, right - 109, 253, 100, 100);
+    place_button(BTN_JUMP, right - jump_diameter - 9, 253, jump_diameter, jump_diameter);
     place_button(BTN_SUB, right - 100, 189, 75, 49);
     place_button(BTN_ITEM, right - 178, 189, 71, 49);
     place_button(BTN_ESCAPE, left + 12, 24, 64, 40);
