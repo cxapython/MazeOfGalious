@@ -5,6 +5,11 @@
 - “保持原文”条目：咒语、作弊词、图标字母（a-h 在 tile_print 中映射为物品图标）、图形/音效集目录名，均与游戏机制或文件系统绑定，不得翻译。
 - 人名译名约定：Popolon＝波波龙，Aphrodite＝阿佛洛狄忒，Galious＝加利奥斯，Pamperse＝潘珀丝，Hudnos＝哈德诺斯，Mt.Atos＝阿托斯山。
 
+## 图片内文字
+
+- `graphics/*/start.pcx`：标题换成「加利乌斯迷宫／魔城传说 II」，保留版权署名。没有独立标题图的 Alfonso 画风仍使用原版标题图的回退。
+- `graphics/*/tiles.pcx`：六套画风状态栏的 `POPOLON`、`APHRODITE`、`VIT`、`EXP` 分别换成「波波龙」「阿佛洛狄忒」「生命」「经验」。血条、计数、图标及其他图块不变。
+
 ## 一、HUD（sources/gameaux.cpp，drawstats）
 
 | 位置 | 英文 | 中文 |
