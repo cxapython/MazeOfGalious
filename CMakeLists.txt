@@ -134,7 +134,14 @@ if (MOG_IOS)
 		${IOS_SRC}/SDL_sound/decoders/ogg.c
 	)
 
-	add_executable(MazeOfGalious MACOSX_BUNDLE ${SHARED_SOURCES} ${IOS_SOURCES})
+	set(IOS_ICONS
+		build/ios/icons/AppIcon60x60@2x.png
+		build/ios/icons/AppIcon60x60@3x.png
+		build/ios/icons/AppIcon76x76@2x~ipad.png
+		build/ios/icons/AppIcon83_5x83_5@2x~ipad.png
+	)
+	set_source_files_properties(${IOS_ICONS} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+	add_executable(MazeOfGalious MACOSX_BUNDLE ${SHARED_SOURCES} ${IOS_SOURCES} ${IOS_ICONS})
 
 	# sdl12-compat compiled straight in as its own object library: it must see
 	# SDL2 headers for "SDL.h"/"SDL_syswm.h" (its own include/SDL/*.h is only
