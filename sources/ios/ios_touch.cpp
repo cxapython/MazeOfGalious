@@ -130,10 +130,10 @@ typedef struct {
 } TouchButton;
 
 static TouchButton Buttons[] = {
-    {{ 81, 194, 62, 60}, SHAPE_DIRECTION, MOG_SCAN_UP,     MOG_KC_UP,     "",    0},
-    {{ 76, 322, 72, 66}, SHAPE_DIRECTION, MOG_SCAN_DOWN,   MOG_KC_DOWN,   "",    0},
-    {{ 15, 258, 62, 60}, SHAPE_DIRECTION, MOG_SCAN_LEFT,   MOG_KC_LEFT,   "",    0},
-    {{147, 258, 62, 60}, SHAPE_DIRECTION, MOG_SCAN_RIGHT,  MOG_KC_RIGHT,  "",    0},
+    {{ 47, 237, 44, 46}, SHAPE_DIRECTION, MOG_SCAN_UP,     MOG_KC_UP,     "",    0},
+    {{ 44, 334, 50, 54}, SHAPE_DIRECTION, MOG_SCAN_DOWN,   MOG_KC_DOWN,   "",    0},
+    {{  4, 284, 42, 49}, SHAPE_DIRECTION, MOG_SCAN_LEFT,   MOG_KC_LEFT,   "",    0},
+    {{ 92, 284, 42, 49}, SHAPE_DIRECTION, MOG_SCAN_RIGHT,  MOG_KC_RIGHT,  "",    0},
     {{479, 299, 68, 68}, SHAPE_CIRCLE,    MOG_SCAN_SPACE,  MOG_KC_SPACE,  "ATK", 0},
     {{552, 293, 76, 76}, SHAPE_CIRCLE,    MOG_SCAN_JUMP,   MOG_KC_JUMP,   "JMP", 0},
     {{566, 212, 60, 60}, SHAPE_CIRCLE,    MOG_SCAN_M,      MOG_KC_M,      "SUB", 0},
@@ -192,6 +192,7 @@ static int DiagEnabled = 1;
 
 /* palette-derived colors (computed lazily in the draw pass) */
 static Uint8 LUTFill[256], LUTPress[256], LUTJump[256], LUTJumpPress[256];
+static Uint8 LUTDirection[256], LUTDirectionEdge[256], LUTArrowEdge[256];
 static Uint8 ColBorderI, ColBorderPressI, ColGlyphI, ColJumpI;
 static Uint8 ColDotSDL2I, ColDotUIKI, ColStatusI;
 static int ColorsReady = 0;
@@ -557,23 +558,62 @@ sd_rrect(double px, double py, const void *ctx)
 /* ------------------------------------------------------------------ */
 /* overlay rendering */
 
-static void
-draw_arrow(const SDL_Rect *area, int scancode, Uint8 color)
+static double
+segment_distance(double x, double y, double start_x, double start_y,
+                 double end_x, double end_y)
 {
-    static const Uint8 arrows[][5] = {
-        {0x04, 0x06, 0x1f, 0x06, 0x04},
-        {0x04, 0x0c, 0x1f, 0x0c, 0x04},
-        {0x04, 0x04, 0x1f, 0x0e, 0x04},
-        {0x04, 0x0e, 0x1f, 0x04, 0x04},
+    const double delta_x = end_x - start_x;
+    const double delta_y = end_y - start_y;
+    const double projection = ((x - start_x) * delta_x + (y - start_y) * delta_y) /
+                              (delta_x * delta_x + delta_y * delta_y);
+    const double along = fmin(1.0, fmax(0.0, projection));
+    return hypot(x - start_x - along * delta_x, y - start_y - along * delta_y);
+}
+
+static void
+draw_direction_button(const TouchButton *btn)
+{
+    static const int axes[][2] = {
+        {1, 0}, {-1, 0}, {0, 1}, {0, -1},
     };
-    const Uint8 *arrow = arrows[scancode - MOG_SCAN_RIGHT];
-    const int scale = 5;
-    const int x = area->x + (area->w - 5 * scale) / 2;
-    const int y = area->y + (area->h - 5 * scale) / 2;
-    for (int row = 0; row < 5; row++) {
-        for (int col = 0; col < 5; col++) {
-            if (arrow[row] & (1 << (4 - col))) {
-                draw_rect(x + col * scale, y + row * scale, scale, scale, color);
+    const SDL_Rect &area = btn->hit;
+    const double center_x = area.x + area.w / 2.0;
+    const double center_y = area.y + area.h / 2.0;
+    const int *axis = axes[btn->scancode - MOG_SCAN_RIGHT];
+    const Uint8 *fill = btn->touches ? LUTPress : LUTDirection;
+    const Uint8 arrow = btn->touches ? ColBorderPressI : ColGlyphI;
+
+    for (int row = area.y + 1; row < area.y + area.h - 1; row++) {
+        for (int col = area.x + 1; col < area.x + area.w - 1; col++) {
+            const double distance = sd_rbox(col + 0.5, row + 0.5, center_x, center_y,
+                                            area.w / 2.0 - 1, area.h / 2.0 - 1, 11);
+            if (distance >= 0.0) {
+                continue;
+            }
+            blend_px(col, row, fill);
+            if (distance >= -1.5) {
+                if (btn->touches) {
+                    put_px(col, row, ColGlyphI);
+                } else {
+                    blend_px(col, row, LUTDirectionEdge);
+                }
+            }
+        }
+    }
+
+    for (int row = (int)center_y - 13; row < center_y + 13; row++) {
+        for (int col = (int)center_x - 13; col < center_x + 13; col++) {
+            const double offset_x = col + 0.5 - center_x;
+            const double offset_y = row + 0.5 - center_y;
+            const double along = offset_x * axis[0] + offset_y * axis[1];
+            const double across = fabs(offset_y * axis[0] - offset_x * axis[1]);
+            const double shaft = hypot(across, along - fmin(8.0, fmax(-10.0, along)));
+            const double tip = segment_distance(along, across, 1.0, 7.0, 8.0, 0.0);
+            const double distance = fmin(shaft, tip);
+            if (distance < 1.65) {
+                put_px(col, row, arrow);
+            } else if (distance < 2.45) {
+                blend_px(col, row, LUTArrowEdge);
             }
         }
     }
@@ -582,6 +622,10 @@ draw_arrow(const SDL_Rect *area, int scancode, Uint8 color)
 static void
 draw_button(const TouchButton *btn)
 {
+    if (btn->shape == SHAPE_DIRECTION) {
+        draw_direction_button(btn);
+        return;
+    }
     const bool jump = btn->sym == MOG_KC_JUMP;
     const Uint8 border = btn->touches ? ColBorderPressI : (jump ? ColJumpI : ColBorderI);
     const Uint8 glyph = btn->touches ? ColBorderPressI : (jump ? ColJumpI : ColGlyphI);
@@ -592,11 +636,7 @@ draw_button(const TouchButton *btn)
                   btn->hit.x, btn->hit.y,
                   btn->hit.x + btn->hit.w, btn->hit.y + btn->hit.h,
                   lut, border);
-    if (btn->shape == SHAPE_DIRECTION) {
-        draw_arrow(&btn->hit, btn->scancode, glyph);
-    } else {
-        draw_label(&btn->hit, btn->label, glyph, jump ? 4 : FONT_SCALE);
-    }
+    draw_label(&btn->hit, btn->label, glyph, jump ? 4 : FONT_SCALE);
 }
 
 static void
@@ -705,6 +745,9 @@ mog_ios_touch_draw(SDL_Surface *screen)
         build_lut(screen, LUTPress, 70, 130, 255, 170);
         build_lut(screen, LUTJump, 102, 65, 24, 150);
         build_lut(screen, LUTJumpPress, 225, 151, 56, 195);
+        build_lut(screen, LUTDirection, 18, 28, 43, 105);
+        build_lut(screen, LUTDirectionEdge, 172, 198, 228, 135);
+        build_lut(screen, LUTArrowEdge, 230, 230, 235, 120);
         ColBorderI = (Uint8)SDL_MapRGB(screen->format, 190, 195, 205);
         ColBorderPressI = (Uint8)SDL_MapRGB(screen->format, 255, 255, 255);
         ColGlyphI = (Uint8)SDL_MapRGB(screen->format, 230, 230, 235);
