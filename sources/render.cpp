@@ -49,6 +49,18 @@ void Render(SDL_Surface *surface)
 	/* Ejecutar un ciclo de juego: */ 
 	GameCycle(buffer_screen, SCREEN_X, SCREEN_Y);
 
+	int game_left = 0;
+#ifdef MOG_IOS
+	game_left = (surface->w - SCREEN_X) / 2;
+	if (game_left > 0) {
+		SDL_Rect left = {0, 0, (Uint16)game_left, (Uint16)surface->h};
+		SDL_Rect right = {(Sint16)(game_left + SCREEN_X), 0, (Uint16)game_left, (Uint16)surface->h};
+		const Uint32 black = SDL_MapRGB(surface->format, 0, 0, 0);
+		SDL_FillRect(surface, &left, black);
+		SDL_FillRect(surface, &right, black);
+	}
+#endif
+
     // Bloquear la superficie primaria
 	if (SDL_MUSTLOCK(surface)) {
 		SDL_LockSurface(surface);
@@ -69,7 +81,7 @@ void Render(SDL_Surface *surface)
 
 				for (y = 0;y < physic_dy[i]; y++) {
 					orig = buffer_screen + logic_x[i] + (logic_y[i] + y) * SCREEN_X;
-					dest = (BYTE *)surface->pixels + physic_x[i] + (physic_y[i] + y) * surface->pitch;
+					dest = (BYTE *)surface->pixels + game_left + physic_x[i] + (physic_y[i] + y) * surface->pitch;
 					memcpy(dest, orig, physic_dx[i]);
 				} /* for */ 
 			} else {
@@ -81,7 +93,7 @@ void Render(SDL_Surface *surface)
 				for (y = 0;y < physic_dy[i]; y++, offsy += inc_y) {
 									
 					orig = buffer_screen + (offsy >> 8) * SCREEN_X;
-					dest = (BYTE *)surface->pixels + physic_x[i] + (physic_y[i] + y) * surface->pitch;
+					dest = (BYTE *)surface->pixels + game_left + physic_x[i] + (physic_y[i] + y) * surface->pitch;
 					offsx = logic_x[i] << 8;
 					
 					for (x = 0; x < physic_dx[i]; x++, offsx += inc_x) {

@@ -24,7 +24,7 @@ make               # 生成 arm64 的 Maze of Galious.app
 IPHONEOS_SDK_PATH=work/sdk/iPhoneOS18.4.sdk bash build/ios/build-ipa.sh
 ```
 
-iOS 左侧是固定的上、下、左、右键：上、下用于爬梯和菜单导航。右侧金色 `JMP` 是独立跳跃键，可以和方向键同时按。桌面键盘操作不变。
+iOS 左侧是固定的上、下、左、右键：上、下用于爬梯和菜单导航。右侧金色 `JMP` 是独立跳跃键，可以和方向键同时按。两组按键优先利用横屏两侧的留白，空间不足时贴边显示。桌面键盘操作不变。
 
 ## 按键
 

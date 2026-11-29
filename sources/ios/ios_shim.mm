@@ -8,12 +8,8 @@
 
   Additionally provides the touch overlay with:
 
-    - mog_ios_get_metrics(): the integer-scale viewport geometry computed from
-      UIScreen (rotation-aware window points + native pixels), so the overlay
-      does not depend on the MOG_TOUCH_* env vars that the patched sdl12-compat
-      exports. Window points come from UIScreen.bounds, drawable pixels from
-      UIScreen.nativeBounds; the SDL window is full-screen, so window-normalized
-      touch coordinates map linearly onto both.
+    - mog_ios_horizontal_safe_inset(): the larger horizontal safe-area inset
+      so both control groups clear the device cutout in either orientation.
 
     - mog_ios_uikit_touch_install(): a fallback touch capture path. A custom
       UIGestureRecognizer subclass on SDL's view reports raw touches to the
@@ -35,6 +31,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <math.h>
 #include "ios_touch.h"
 
 extern "C" void SDL12COMPAT_NSLog(const char *prefix, const char *text)
@@ -61,63 +58,30 @@ mog_ios_early_init(void)
     }
 }
 
-/* ------------------------------------------------------------------ */
-/* viewport metrics from UIScreen */
-
-void
-mog_ios_get_metrics(MOGTouchMetrics *m)
+static UIView *
+touch_view(void)
 {
-    m->winW = 0;
-    m->winH = 0;
-    m->vpX = 0;
-    m->vpY = 0;
-    m->scalePts = 0;
-    m->ok = 0;
+    UIApplication *app = [UIApplication sharedApplication];
+    Class sdlViewClass = NSClassFromString(@"SDL_uikitview");
+    for (UIWindow *window in app.windows) {
+        UIView *view = window.rootViewController.view;
+        if ([view isKindOfClass:sdlViewClass]) {
+            return view;
+        }
+    }
+    return app.windows.firstObject.rootViewController.view;
+}
 
+int
+mog_ios_horizontal_safe_inset(void)
+{
     @autoreleasepool {
-        UIScreen *screen = [UIScreen mainScreen];
-        CGSize pts = screen.bounds.size;         /* points, oriented */
-        CGSize px = screen.nativeBounds.size;    /* pixels, physical */
-        double winW = pts.width;
-        double winH = pts.height;
-        double outW = px.width;
-        double outH = px.height;
-        int k;
-        double ptsPerPx;
-
-        /* UIScreen.bounds is oriented with the interface (matches the SDL
-           window), but nativeBounds is fixed to the physical screen and does
-           NOT rotate. Align the axes before mixing the two, otherwise a
-           portrait device running a landscape window produces a garbage
-           points-per-pixel ratio (observed: 205,805 instead of 117,1). */
-        if ((winW > winH) != (outW > outH)) {
-            double tmp = outW;
-            outW = outH;
-            outH = tmp;
+        UIView *view = touch_view();
+        if (view == nil) {
+            return 0;
         }
-
-        if (winW <= 0 || winH <= 0 || outW <= 0 || outH <= 0) {
-            return;
-        }
-
-        /* integer scale k, same math SDL2's UpdateLogicalSize uses for a
-           640x400 logical size (SDL_render.c) */
-        if ((double)640 / (double)400 > outW / outH) {
-            k = (int)(outW / 640);
-        } else {
-            k = (int)(outH / 400);
-        }
-        if (k < 1) {
-            k = 1;
-        }
-
-        ptsPerPx = winW / outW;
-        m->winW = winW;
-        m->winH = winH;
-        m->vpX = ((outW - 640 * k) / 2.0) * ptsPerPx;
-        m->vpY = ((outH - 400 * k) / 2.0) * ptsPerPx;
-        m->scalePts = k * ptsPerPx;
-        m->ok = 1;
+        UIEdgeInsets insets = view.safeAreaInsets;
+        return (int)ceil(fmax(insets.left, insets.right));
     }
 }
 
@@ -137,14 +101,10 @@ mog_ios_get_metrics(MOGTouchMetrics *m)
     if (view == nil) {
         return;
     }
-    CGSize b = view.bounds.size;
-    if (b.width <= 0 || b.height <= 0) {
-        return;
-    }
-    for (UITouch *t in touches) {
-        CGPoint p = [t locationInView:view];
-        mog_ios_uikit_touch_cb(phase, p.x / b.width, p.y / b.height,
-                               (long long)(uintptr_t)t);
+    for (UITouch *touch in touches) {
+        CGPoint point = [touch locationInView:view];
+        mog_ios_uikit_touch_cb(phase, (int)floor(point.x), (int)floor(point.y),
+                               (long long)(uintptr_t)touch);
     }
 }
 
@@ -184,27 +144,7 @@ mog_ios_uikit_touch_install(void)
     }
 
     @autoreleasepool {
-        UIApplication *app = [UIApplication sharedApplication];
-        Class sdlViewClass = NSClassFromString(@"SDL_uikitview");
-        UIView *target = nil;
-
-        /* prefer the SDL window's view */
-        for (UIWindow *win in app.windows) {
-            UIViewController *vc = win.rootViewController;
-            if (vc != nil &&
-                sdlViewClass != nil &&
-                [vc.view isKindOfClass:sdlViewClass]) {
-                target = vc.view;
-                break;
-            }
-        }
-        /* fall back to the first window's root view */
-        if (target == nil && app.windows.count > 0) {
-            UIViewController *vc = app.windows.firstObject.rootViewController;
-            if (vc != nil) {
-                target = vc.view;
-            }
-        }
+        UIView *target = touch_view();
         if (target == nil) {
             return;  /* retried on the next draw call */
         }

@@ -26,14 +26,14 @@
       translates it and updates SDL_GetKeyState synchronously at push time,
       exactly like a physical key press.
     - SDL2's renderer normalizes its touch coordinates to the logical surface.
-      UIKit reports window-normalized coordinates, mapped back onto the surface
-      using the viewport metrics from ios_shim.mm.
+      UIKit reports window points, mapped back onto the same logical surface
+      with SDL2's renderer conversion.
 
   Diagnostic mode (default OFF, MOG_TOUCH_DIAG=1 enables): every active touch
   is drawn as a bright dot at its mapped surface coordinate (green = arrived
   via the SDL2 event watch, orange = arrived via the UIKit fallback), and a
-  status line shows per-path event counters and the viewport geometry used
-  for the mapping. If touches land offset from where fingers actually are,
+  status line shows per-path event counters and the logical surface size.
+  If touches land offset from where fingers actually are,
   the mapping is wrong; if no dots appear at all, touch delivery is broken
   upstream.
 
@@ -92,9 +92,11 @@ typedef void (*SDL2_AddEventWatchFn)(SDL2_EventFilter filter, void *userdata);
 typedef int (*SDL2_PushEventFn)(SDL2_Event *event);
 struct SDL_Window;
 struct SDL_Renderer;
-typedef SDL_Window *(*SDL2_GetWindowFromIDFn)(Uint32 id);
+typedef SDL_Window *(SDLCALL *SDL12_GetWindowFn)(void);
 typedef SDL_Renderer *(*SDL2_GetRendererFn)(SDL_Window *window);
 typedef int (*SDL2_RenderSetIntegerScaleFn)(SDL_Renderer *renderer, SDL_bool enable);
+typedef int (*SDL2_GetRendererOutputSizeFn)(SDL_Renderer *renderer, int *width, int *height);
+typedef void (*SDL2_RenderWindowToLogicalFn)(SDL_Renderer *renderer, int x, int y, float *logical_x, float *logical_y);
 
 /* SDL2 scancodes / keycodes for the keys we inject. The SDL2 values are
    required because sdl12-compat's SDL_GetKeyState is fed exclusively by SDL2
@@ -117,12 +119,10 @@ enum {
 };
 
 /* ------------------------------------------------------------------ */
-/* Layout, in 640x400 surface coordinates. */
-enum { SHAPE_CIRCLE, SHAPE_RRECT, SHAPE_DIRECTION };
+enum { BTN_UP, BTN_DOWN, BTN_LEFT, BTN_RIGHT, BTN_ATTACK, BTN_JUMP, BTN_SUB, BTN_ITEM, BTN_PAUSE, BTN_ESCAPE };
 
 typedef struct {
-    SDL_Rect hit;   /* hit area, generous; drawing uses the shape params */
-    int shape;
+    SDL_Rect hit;
     int scancode;   /* SDL2 scancode to inject */
     int sym;        /* SDL2 keycode to inject */
     const char *label;
@@ -130,18 +130,54 @@ typedef struct {
 } TouchButton;
 
 static TouchButton Buttons[] = {
-    {{ 47, 237, 44, 46}, SHAPE_DIRECTION, MOG_SCAN_UP,     MOG_KC_UP,     "",    0},
-    {{ 44, 334, 50, 54}, SHAPE_DIRECTION, MOG_SCAN_DOWN,   MOG_KC_DOWN,   "",    0},
-    {{  4, 284, 42, 49}, SHAPE_DIRECTION, MOG_SCAN_LEFT,   MOG_KC_LEFT,   "",    0},
-    {{ 92, 284, 42, 49}, SHAPE_DIRECTION, MOG_SCAN_RIGHT,  MOG_KC_RIGHT,  "",    0},
-    {{479, 299, 68, 68}, SHAPE_CIRCLE,    MOG_SCAN_SPACE,  MOG_KC_SPACE,  "ATK", 0},
-    {{552, 293, 76, 76}, SHAPE_CIRCLE,    MOG_SCAN_JUMP,   MOG_KC_JUMP,   "JMP", 0},
-    {{566, 212, 60, 60}, SHAPE_CIRCLE,    MOG_SCAN_M,      MOG_KC_M,      "SUB", 0},
-    {{498, 212, 60, 60}, SHAPE_CIRCLE,    MOG_SCAN_F1,     MOG_KC_F1,     "ITM", 0},
-    {{564,  24, 64, 40}, SHAPE_RRECT,     MOG_SCAN_F2,     MOG_KC_F2,     "PSE", 0},
-    {{ 12,  24, 64, 40}, SHAPE_RRECT,     MOG_SCAN_ESCAPE, MOG_KC_ESCAPE, "ESC", 0},
+    {{}, MOG_SCAN_UP,     MOG_KC_UP,     NULL,  0},
+    {{}, MOG_SCAN_DOWN,   MOG_KC_DOWN,   NULL,  0},
+    {{}, MOG_SCAN_LEFT,   MOG_KC_LEFT,   NULL,  0},
+    {{}, MOG_SCAN_RIGHT,  MOG_KC_RIGHT,  NULL,  0},
+    {{}, MOG_SCAN_SPACE,  MOG_KC_SPACE,  "ATK", 0},
+    {{}, MOG_SCAN_JUMP,   MOG_KC_JUMP,   "JMP", 0},
+    {{}, MOG_SCAN_M,      MOG_KC_M,      "SUB", 0},
+    {{}, MOG_SCAN_F1,     MOG_KC_F1,     "ITM", 0},
+    {{}, MOG_SCAN_F2,     MOG_KC_F2,     "PSE", 0},
+    {{}, MOG_SCAN_ESCAPE, MOG_KC_ESCAPE, "ESC", 0},
 };
 #define N_BUTTONS (sizeof(Buttons) / sizeof(Buttons[0]))
+
+static int CanvasWidth, CanvasHeight;
+
+static void
+place_button(int button, int x, int y, int width, int height)
+{
+    Buttons[button].hit = {(Sint16)x, (Sint16)y, (Uint16)width, (Uint16)height};
+}
+
+static void
+layout_buttons(int game_width, int inset)
+{
+    const int gutter = (CanvasWidth - game_width) / 2;
+    const int margin = SDL_max(12, inset + 6);
+    const int available = gutter - margin;
+    const int center_gap = 22;
+    const int direction = SDL_max(38, SDL_min(46, (available - center_gap) / 2));
+    const int center = margin + direction + center_gap / 2;
+    const int bottom = CanvasHeight - 20;
+    place_button(BTN_UP, center - direction / 2, bottom - 154, direction, 44);
+    place_button(BTN_LEFT, margin, bottom - 105, direction, 46);
+    place_button(BTN_RIGHT, margin + direction + center_gap, bottom - 105, direction, 46);
+    place_button(BTN_DOWN, center - (direction + 6) / 2, bottom - 54, direction + 6, 54);
+
+    const int gap = 6;
+    const int action = SDL_max(38, SDL_min(52, (available - gap - 10) / 2));
+    const int jump = action + 10;
+    const int outer = CanvasWidth - margin - jump;
+    const int inner = outer - gap - action;
+    place_button(BTN_ATTACK, inner, bottom - 54, action, 54);
+    place_button(BTN_JUMP, outer, bottom - 64, jump, 64);
+    place_button(BTN_ITEM, inner, bottom - 114, action, 44);
+    place_button(BTN_SUB, outer, bottom - 114, jump, 44);
+    place_button(BTN_ESCAPE, margin, 22, 48, 34);
+    place_button(BTN_PAUSE, CanvasWidth - margin - 48, 22, 48, 34);
+}
 
 /* ------------------------------------------------------------------ */
 /* minimal 3x5 pixel font (bit 2 is the leftmost column) */
@@ -186,21 +222,21 @@ static const char FontChars[] = "0123456789:,ABCDEFGIJKLMPSTUVWX";
 
 static SDL2_AddEventWatchFn SDL2_AddEventWatch = NULL;
 static SDL2_PushEventFn SDL2_PushEvent = NULL;
+static SDL2_RenderWindowToLogicalFn SDL2_RenderWindowToLogical = NULL;
+static SDL_Renderer *VideoRenderer = NULL;
 static int TouchReady = 0;      /* SDL2 event API available */
 static int OverlayReady = 0;    /* draw path usable even without SDL2 */
 static int DiagEnabled = 1;
 
 /* palette-derived colors (computed lazily in the draw pass) */
 static Uint8 LUTFill[256], LUTPress[256], LUTJump[256], LUTJumpPress[256];
-static Uint8 LUTDirection[256], LUTDirectionEdge[256], LUTArrowEdge[256];
-static Uint8 ColBorderI, ColBorderPressI, ColGlyphI, ColJumpI;
+static Uint8 LUTEdge[256], LUTJumpEdge[256], LUTArrowEdge[256];
+static Uint8 ColBorderPressI, ColGlyphI, ColJumpI;
 static Uint8 ColDotSDL2I, ColDotUIKI, ColStatusI;
+static SDL_Color OverlayPalette[256];
 static int ColorsReady = 0;
 
-/* diagnostics: per-path event counters + last geometry used */
 static int CountSDL2 = 0, CountUIK = 0;
-static double GeoK = 0, GeoVPX = 0, GeoVPY = 0;
-static char GeoSource = '?';   /* 'U' = UIKit metrics, 'E' = env fallback */
 
 #define MAX_TOUCH_SLOTS 20
 static struct {
@@ -209,58 +245,6 @@ static struct {
     int x, y;     /* last mapped surface position (debug dot) */
     int source;   /* 0 = SDL2 event watch, 1 = UIKit fallback */
 } TouchSlots[MAX_TOUCH_SLOTS];
-
-/* ------------------------------------------------------------------ */
-/* coordinate mapping */
-
-/* Map a window-normalized touch position onto 640x400 surface coordinates.
-   Primary source: UIScreen metrics via ios_shim.mm (rotation-aware window
-   points + native pixels + SDL2's integer-scale math). Fallback: the
-   MOG_TOUCH_* env vars exported by the patched sdl12-compat. */
-static int
-map_point(double xn, double yn, int *outx, int *outy)
-{
-    MOGTouchMetrics m;
-    double px, py, vpx, vpy, scale;
-
-    mog_ios_get_metrics(&m);
-    if (m.ok && m.winW > 0 && m.winH > 0 && m.scalePts > 0) {
-        px = xn * m.winW;
-        py = yn * m.winH;
-        vpx = m.vpX;
-        vpy = m.vpY;
-        scale = m.scalePts;
-        GeoSource = 'U';
-    } else {
-        const char *winw_s = getenv("MOG_TOUCH_WINW");
-        const char *winh_s = getenv("MOG_TOUCH_WINH");
-        const char *vpx_s = getenv("MOG_TOUCH_VPX");
-        const char *vpy_s = getenv("MOG_TOUCH_VPY");
-        const char *scale_s = getenv("MOG_TOUCH_SCALEPTS");
-        double winw, winh;
-        if (!winw_s || !winh_s || !vpx_s || !vpy_s || !scale_s) {
-            return 0;
-        }
-        winw = strtod(winw_s, NULL);
-        winh = strtod(winh_s, NULL);
-        vpx = strtod(vpx_s, NULL);
-        vpy = strtod(vpy_s, NULL);
-        scale = strtod(scale_s, NULL);
-        if (winw <= 0 || winh <= 0 || scale <= 0) {
-            return 0;
-        }
-        px = xn * winw;
-        py = yn * winh;
-        GeoSource = 'E';
-    }
-
-    *outx = (int)((px - vpx) / scale);
-    *outy = (int)((py - vpy) / scale);
-    GeoK = scale;
-    GeoVPX = vpx;
-    GeoVPY = vpy;
-    return 1;
-}
 
 /* ------------------------------------------------------------------ */
 /* shared finger handling (SDL2 event watch + UIKit fallback) */
@@ -332,9 +316,8 @@ set_touch_button(int slot, int button)
 
 /* phase: 0 = down, 1 = motion, 2 = up */
 static void
-handle_finger(int phase, double xn, double yn, long long fingerId, int source)
+handle_finger(int phase, int x, int y, long long fingerId, int source)
 {
-    int x, y;
     int slot = find_touch_slot(fingerId, source);
 
     if (phase == 2) {
@@ -346,12 +329,6 @@ handle_finger(int phase, double xn, double yn, long long fingerId, int source)
         return;
     }
     if (phase != 0 && phase != 1) {
-        return;
-    }
-    if (source == 0) {
-        x = (int)(xn * 640);
-        y = (int)(yn * 400);
-    } else if (!map_point(xn, yn, &x, &y)) {
         return;
     }
     if (slot < 0) {
@@ -370,38 +347,41 @@ static int SDLCALL
 FingerWatch(void *userdata, SDL2_Event *ev)
 {
     (void)userdata;
-
     if (!TouchReady) {
         return 1;
     }
 
+    int phase;
     switch (ev->type) {
     case SDL2_FINGERDOWN:
-        CountSDL2++;
-        handle_finger(0, ev->tfinger.x, ev->tfinger.y, ev->tfinger.fingerId, 0);
+        phase = 0;
         break;
     case SDL2_FINGERMOTION:
-        CountSDL2++;
-        handle_finger(1, ev->tfinger.x, ev->tfinger.y, ev->tfinger.fingerId, 0);
+        phase = 1;
         break;
     case SDL2_FINGERUP:
-        CountSDL2++;
-        handle_finger(2, ev->tfinger.x, ev->tfinger.y, ev->tfinger.fingerId, 0);
+        phase = 2;
         break;
     default:
-        break;
+        return 1;
     }
-
+    CountSDL2++;
+    handle_finger(phase, (int)floor(ev->tfinger.x * CanvasWidth),
+                  (int)floor(ev->tfinger.y * CanvasHeight), ev->tfinger.fingerId, 0);
     return 1;  /* keep the event for anyone else */
 }
 
 /* UIKit fallback entry point (called from ios_shim.mm's gesture recognizer).
    phase: 0=began, 1=moved, 2=ended, 3=cancelled. */
 void
-mog_ios_uikit_touch_cb(int phase, double x, double y, long long fingerId)
+mog_ios_uikit_touch_cb(int phase, int x, int y, long long fingerId)
 {
-    CountUIK++;
-    handle_finger(phase == 3 ? 2 : phase, x, y, fingerId, 1);
+    if (TouchReady && VideoRenderer && SDL2_RenderWindowToLogical) {
+        float logical_x, logical_y;
+        SDL2_RenderWindowToLogical(VideoRenderer, x, y, &logical_x, &logical_y);
+        CountUIK++;
+        handle_finger(phase == 3 ? 2 : phase, (int)floor(logical_x), (int)floor(logical_y), fingerId, 1);
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -516,47 +496,30 @@ sd_rbox(double px, double py, double cx, double cy, double hw, double hh, double
     return sqrt(ax * ax + ay * ay) + (m < 0 ? m : 0) - r;
 }
 
-/* Fill + outline a shape described by an SDF over its bounding box. */
 static void
-draw_sd_shape(double (*sd)(double, double, const void *), const void *ctx,
-              int x0, int y0, int x1, int y1,
-              const Uint8 *fillLUT, Uint8 border)
+draw_button_base(const TouchButton *button, bool jump)
 {
-    int xx, yy;
-    for (yy = y0; yy < y1; yy++) {
-        for (xx = x0; xx < x1; xx++) {
-            double d = sd(xx + 0.5, yy + 0.5, ctx);
-            if (d >= -2.6 && d < 0) {
-                put_px(xx, yy, border);
-            } else if (d < 0) {
-                blend_px(xx, yy, fillLUT);
+    const SDL_Rect &area = button->hit;
+    const double center_x = area.x + area.w / 2.0;
+    const double center_y = area.y + area.h / 2.0;
+    const Uint8 *fill = jump ? (button->touches ? LUTJumpPress : LUTJump)
+                            : (button->touches ? LUTPress : LUTFill);
+    const Uint8 *edge = jump ? LUTJumpEdge : LUTEdge;
+    const Uint8 highlight = jump ? ColJumpI : ColBorderPressI;
+    for (int row = area.y + 1; row < area.y + area.h - 1; row++) {
+        for (int col = area.x + 1; col < area.x + area.w - 1; col++) {
+            const double distance = sd_rbox(col + 0.5, row + 0.5, center_x, center_y,
+                                            area.w / 2.0 - 1, area.h / 2.0 - 1, 11);
+            if (distance < 0.0) {
+                if (button->touches && distance >= -1.4) {
+                    put_px(col, row, highlight);
+                } else {
+                    blend_px(col, row, distance >= -1.4 ? edge : fill);
+                }
             }
         }
     }
 }
-
-static double
-sd_circle(double px, double py, const void *ctx)
-{
-    const SDL_Rect *r = (const SDL_Rect *)ctx;
-    double cx = r->x + r->w / 2.0;
-    double cy = r->y + r->h / 2.0;
-    double rad = (r->w < r->h ? r->w : r->h) / 2.0 - 3;
-    double dx = px - cx, dy = py - cy;
-    return sqrt(dx * dx + dy * dy) - rad;
-}
-
-static double
-sd_rrect(double px, double py, const void *ctx)
-{
-    const SDL_Rect *r = (const SDL_Rect *)ctx;
-    double cx = r->x + r->w / 2.0;
-    double cy = r->y + r->h / 2.0;
-    return sd_rbox(px, py, cx, cy, r->w / 2.0, r->h / 2.0, 10);
-}
-
-/* ------------------------------------------------------------------ */
-/* overlay rendering */
 
 static double
 segment_distance(double x, double y, double start_x, double start_y,
@@ -571,7 +534,7 @@ segment_distance(double x, double y, double start_x, double start_y,
 }
 
 static void
-draw_direction_button(const TouchButton *btn)
+draw_arrow(const TouchButton *btn)
 {
     static const int axes[][2] = {
         {1, 0}, {-1, 0}, {0, 1}, {0, -1},
@@ -580,26 +543,7 @@ draw_direction_button(const TouchButton *btn)
     const double center_x = area.x + area.w / 2.0;
     const double center_y = area.y + area.h / 2.0;
     const int *axis = axes[btn->scancode - MOG_SCAN_RIGHT];
-    const Uint8 *fill = btn->touches ? LUTPress : LUTDirection;
     const Uint8 arrow = btn->touches ? ColBorderPressI : ColGlyphI;
-
-    for (int row = area.y + 1; row < area.y + area.h - 1; row++) {
-        for (int col = area.x + 1; col < area.x + area.w - 1; col++) {
-            const double distance = sd_rbox(col + 0.5, row + 0.5, center_x, center_y,
-                                            area.w / 2.0 - 1, area.h / 2.0 - 1, 11);
-            if (distance >= 0.0) {
-                continue;
-            }
-            blend_px(col, row, fill);
-            if (distance >= -1.5) {
-                if (btn->touches) {
-                    put_px(col, row, ColGlyphI);
-                } else {
-                    blend_px(col, row, LUTDirectionEdge);
-                }
-            }
-        }
-    }
 
     for (int row = (int)center_y - 13; row < center_y + 13; row++) {
         for (int col = (int)center_x - 13; col < center_x + 13; col++) {
@@ -622,21 +566,14 @@ draw_direction_button(const TouchButton *btn)
 static void
 draw_button(const TouchButton *btn)
 {
-    if (btn->shape == SHAPE_DIRECTION) {
-        draw_direction_button(btn);
-        return;
-    }
     const bool jump = btn->sym == MOG_KC_JUMP;
-    const Uint8 border = btn->touches ? ColBorderPressI : (jump ? ColJumpI : ColBorderI);
-    const Uint8 glyph = btn->touches ? ColBorderPressI : (jump ? ColJumpI : ColGlyphI);
-    const Uint8 *lut = jump ? (btn->touches ? LUTJumpPress : LUTJump)
-                            : (btn->touches ? LUTPress : LUTFill);
-
-    draw_sd_shape(btn->shape == SHAPE_CIRCLE ? sd_circle : sd_rrect, &btn->hit,
-                  btn->hit.x, btn->hit.y,
-                  btn->hit.x + btn->hit.w, btn->hit.y + btn->hit.h,
-                  lut, border);
-    draw_label(&btn->hit, btn->label, glyph, jump ? 4 : FONT_SCALE);
+    draw_button_base(btn, jump);
+    if (btn->label == NULL) {
+        draw_arrow(btn);
+    } else {
+        const Uint8 glyph = jump ? ColJumpI : (btn->touches ? ColBorderPressI : ColGlyphI);
+        draw_label(&btn->hit, btn->label, glyph, jump ? 3 : FONT_SCALE);
+    }
 }
 
 static void
@@ -660,9 +597,7 @@ draw_debug(SDL_Surface *screen)
     }
 
     /* status line: per-path counters + geometry actually used for mapping */
-    snprintf(status, sizeof(status), "S%d U%d K%dG%d,%d%c",
-             CountSDL2, CountUIK, (int)GeoK,
-             (int)GeoVPX, (int)GeoVPY, GeoSource);
+    snprintf(status, sizeof(status), "S%d U%d %dX%d", CountSDL2, CountUIK, screen->w, screen->h);
     w = (int)strlen(status) * 4 * FONT_SCALE - FONT_SCALE;
     x = (screen->w - w) / 2;
     draw_text(x, 4, status, ColStatusI);
@@ -670,19 +605,56 @@ draw_debug(SDL_Surface *screen)
 
 /* ------------------------------------------------------------------ */
 
-static void
-enable_integer_scaling(void *sdl2)
+SDL_Surface *
+mog_ios_video_mode(int game_width, int game_height, int depth, unsigned int flags)
 {
-    SDL2_GetWindowFromIDFn get_window = (SDL2_GetWindowFromIDFn)dlsym(sdl2, "SDL_GetWindowFromID");
-    SDL2_GetRendererFn get_renderer = (SDL2_GetRendererFn)dlsym(sdl2, "SDL_GetRenderer");
-    SDL2_RenderSetIntegerScaleFn set_scale = (SDL2_RenderSetIntegerScaleFn)dlsym(sdl2, "SDL_RenderSetIntegerScale");
-    if (get_window && get_renderer && set_scale) {
-        SDL_Window *window = get_window(1);
-        SDL_Renderer *renderer = window ? get_renderer(window) : NULL;
-        if (renderer) {
-            set_scale(renderer, SDL_TRUE);
-        }
+    SDL_Surface *surface = SDL_SetVideoMode(game_width, game_height, depth, flags);
+    if (surface == NULL) {
+        return NULL;
     }
+
+    int inset = 0;
+    void *sdl2 = dlopen("@executable_path/libSDL2-2.0.0.dylib", RTLD_NOW);
+    if (sdl2 != NULL) {
+        SDL12_GetWindowFn get_window = (SDL12_GetWindowFn)SDL_GL_GetProcAddress("SDL12COMPAT_GetWindow");
+        SDL2_GetRendererFn get_renderer = (SDL2_GetRendererFn)dlsym(sdl2, "SDL_GetRenderer");
+        SDL2_GetRendererOutputSizeFn get_size = (SDL2_GetRendererOutputSizeFn)dlsym(sdl2, "SDL_GetRendererOutputSize");
+        SDL2_RenderSetIntegerScaleFn set_scale = (SDL2_RenderSetIntegerScaleFn)dlsym(sdl2, "SDL_RenderSetIntegerScale");
+        SDL2_RenderWindowToLogical = (SDL2_RenderWindowToLogicalFn)dlsym(sdl2, "SDL_RenderWindowToLogical");
+        SDL_Window *window = get_window ? get_window() : NULL;
+        VideoRenderer = window && get_renderer ? get_renderer(window) : NULL;
+        int output_width, output_height;
+        if (VideoRenderer && get_size && set_scale && get_size(VideoRenderer, &output_width, &output_height) == 0) {
+            const int scale = SDL_min(output_width / game_width, output_height / game_height);
+            if (scale > 0) {
+                const int gutter = (output_width / scale - game_width) / 2;
+                if (gutter > 0) {
+                    surface = SDL_SetVideoMode(game_width + 2 * gutter, game_height, depth, flags);
+                    if (surface == NULL) {
+                        surface = SDL_SetVideoMode(game_width, game_height, depth, flags);
+                    }
+                    window = get_window();
+                    VideoRenderer = window ? get_renderer(window) : NULL;
+                }
+            }
+            if (VideoRenderer) {
+                set_scale(VideoRenderer, scale > 0 ? SDL_TRUE : SDL_FALSE);
+            }
+        }
+        if (VideoRenderer && SDL2_RenderWindowToLogical) {
+            float edge_x, safe_x, logical_y;
+            SDL2_RenderWindowToLogical(VideoRenderer, 0, 0, &edge_x, &logical_y);
+            SDL2_RenderWindowToLogical(VideoRenderer, mog_ios_horizontal_safe_inset(), 0, &safe_x, &logical_y);
+            inset = (int)ceil(safe_x - edge_x);
+        }
+        dlclose(sdl2);
+    }
+    if (surface) {
+        CanvasWidth = surface->w;
+        CanvasHeight = surface->h;
+        layout_buttons(game_width, inset);
+    }
+    return surface;
 }
 
 void
@@ -708,7 +680,6 @@ mog_ios_touch_init(void)
        returns the same handle and avoids any link-time symbol collision. */
     sdl2 = dlopen("@executable_path/libSDL2-2.0.0.dylib", RTLD_NOW);
     if (sdl2 != NULL) {
-        enable_integer_scaling(sdl2);
         SDL2_AddEventWatch = (SDL2_AddEventWatchFn)dlsym(sdl2, "SDL_AddEventWatch");
         SDL2_PushEvent = (SDL2_PushEventFn)dlsym(sdl2, "SDL_PushEvent");
         if (SDL2_AddEventWatch != NULL && SDL2_PushEvent != NULL) {
@@ -740,15 +711,16 @@ mog_ios_touch_draw(SDL_Surface *screen)
     /* keep retrying until SDL's window exists (idempotent once installed) */
     mog_ios_uikit_touch_install();
 
-    if (!ColorsReady) {
-        build_lut(screen, LUTFill, 20, 24, 32, 120);
-        build_lut(screen, LUTPress, 70, 130, 255, 170);
-        build_lut(screen, LUTJump, 102, 65, 24, 150);
-        build_lut(screen, LUTJumpPress, 225, 151, 56, 195);
-        build_lut(screen, LUTDirection, 18, 28, 43, 105);
-        build_lut(screen, LUTDirectionEdge, 172, 198, 228, 135);
+    const SDL_Palette *palette = screen->format->palette;
+    if (!ColorsReady || memcmp(OverlayPalette, palette->colors, sizeof(OverlayPalette)) != 0) {
+        memcpy(OverlayPalette, palette->colors, sizeof(OverlayPalette));
+        build_lut(screen, LUTFill, 37, 52, 70, 135);
+        build_lut(screen, LUTPress, 84, 145, 210, 155);
+        build_lut(screen, LUTJump, 123, 85, 31, 135);
+        build_lut(screen, LUTJumpPress, 225, 151, 56, 182);
+        build_lut(screen, LUTEdge, 157, 182, 207, 145);
+        build_lut(screen, LUTJumpEdge, 229, 176, 89, 170);
         build_lut(screen, LUTArrowEdge, 230, 230, 235, 120);
-        ColBorderI = (Uint8)SDL_MapRGB(screen->format, 190, 195, 205);
         ColBorderPressI = (Uint8)SDL_MapRGB(screen->format, 255, 255, 255);
         ColGlyphI = (Uint8)SDL_MapRGB(screen->format, 230, 230, 235);
         ColJumpI = (Uint8)SDL_MapRGB(screen->format, 255, 213, 137);
@@ -756,13 +728,6 @@ mog_ios_touch_draw(SDL_Surface *screen)
         ColDotUIKI = (Uint8)SDL_MapRGB(screen->format, 255, 170, 40);
         ColStatusI = (Uint8)SDL_MapRGB(screen->format, 255, 225, 120);
         ColorsReady = 1;
-    }
-
-    /* refresh the geometry line even with no touches, so the diagnostic
-       status reflects the current window/viewport */
-    {
-        int gx, gy;
-        map_point(0, 0, &gx, &gy);
     }
 
     if (SDL_LockSurface(screen) < 0) {

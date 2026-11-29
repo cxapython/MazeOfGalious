@@ -151,7 +151,7 @@ int main(int argc, char** argv)
 FIXME: the code below is a big copy/paste; it should be in a separate function in stead
 */
 
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(MOG_IOS)
                     if (event.key.keysym.sym == SDLK_f) {
                         SDLMod modifiers;
                         modifiers = SDL_GetModState();
@@ -187,7 +187,7 @@ FIXME: the code below is a big copy/paste; it should be in a separate function i
 							}
                         } // if
                     } // if
-#else
+#elif !defined(MOG_IOS)
                     if (event.key.keysym.sym == SDLK_RETURN)
                     {
 						if (IsAltPressed2()) {
@@ -366,7 +366,11 @@ SDL_Surface* initializeSDL(int moreflags)
 
 	pause(1000);
 
+#ifdef MOG_IOS
+	screen = mog_ios_video_mode(SCREEN_X, SCREEN_Y, COLOUR_DEPTH, flags);
+#else
 	screen = SDL_SetVideoMode(SCREEN_X, SCREEN_Y, COLOUR_DEPTH, flags);
+#endif
 
 	if (screen == NULL) {
 		output_debug_message( "Couldn't set %ix%ix%i", SCREEN_X, SCREEN_Y, COLOUR_DEPTH);
