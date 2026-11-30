@@ -37,10 +37,9 @@
   the mapping is wrong; if no dots appear at all, touch delivery is broken
   upstream.
 
-  Buttons are translucent shapes with a light outline.
-  The surface is 8-bit palettized with no alpha channel, so translucency is
-  faked by per-pixel blending against the current framebuffer through a
-  precomputed 256-entry palette LUT.
+  UIKit normally paints the controls above the pixel-art canvas without
+  intercepting touches. If the native overlay isn't ready, the SDL fallback
+  uses a palette LUT to blend onto the 8-bit framebuffer.
 */
 
 #include <stdio.h>
@@ -48,8 +47,24 @@
 #include <string.h>
 #include <math.h>
 #include <dlfcn.h>
+#include <atomic>
 #include "SDL.h"
 #include "ios_touch.h"
+#include "ios_save.h"
+
+extern int STATE;
+
+static std::atomic<unsigned> PendingSaveActions{0};
+
+void mog_ios_request_save_action(unsigned action)
+{
+    PendingSaveActions.fetch_or(action);
+}
+
+unsigned mog_ios_take_save_actions()
+{
+    return PendingSaveActions.exchange(0);
+}
 
 /* ------------------------------------------------------------------ */
 /* SDL2 ABI mirrors (SDL2 headers cannot be included alongside SDL 1.2) */
@@ -107,19 +122,19 @@ typedef void (*SDL2_RenderWindowToLogicalFn)(SDL_Renderer *renderer, int x, int 
 enum {
     MOG_SCAN_UP    = 82,  MOG_SCAN_DOWN = 81, MOG_SCAN_LEFT = 80,
     MOG_SCAN_RIGHT = 79,  MOG_SCAN_SPACE = 44, MOG_SCAN_M = 16,
-    MOG_SCAN_F1    = 58,  MOG_SCAN_F2   = 59, MOG_SCAN_ESCAPE = 41,
+    MOG_SCAN_F1    = 58,
     MOG_SCAN_JUMP  = 104
 };
 enum {
     MOG_KC_UP    = 0x40000052, MOG_KC_DOWN = 0x40000051,
     MOG_KC_LEFT  = 0x40000050, MOG_KC_RIGHT = 0x4000004F,
     MOG_KC_SPACE = 32,         MOG_KC_M = 109,
-    MOG_KC_F1    = 0x4000003A, MOG_KC_F2 = 0x4000003B,
-    MOG_KC_ESCAPE = 27,        MOG_KC_JUMP = 0x40000068
+    MOG_KC_F1    = 0x4000003A, MOG_KC_JUMP = 0x40000068
 };
 
 /* ------------------------------------------------------------------ */
-enum { BTN_UP, BTN_DOWN, BTN_LEFT, BTN_RIGHT, BTN_ATTACK, BTN_JUMP, BTN_SUB, BTN_ITEM, BTN_PAUSE, BTN_ESCAPE };
+enum { BTN_UP, BTN_DOWN, BTN_LEFT, BTN_RIGHT, BTN_ATTACK, BTN_JUMP, BTN_SUB, BTN_ITEM, BTN_SETTINGS,
+       BTN_NEW, BTN_AUTO, BTN_LOAD, BTN_CODE };
 
 typedef struct {
     SDL_Rect area;
@@ -127,6 +142,7 @@ typedef struct {
     int sym;        /* SDL2 keycode to inject */
     const char *label;
     int touches;
+    unsigned action;  /* latch a tap instead of holding down a key */
 } TouchButton;
 
 static TouchButton Buttons[] = {
@@ -138,8 +154,11 @@ static TouchButton Buttons[] = {
     {{}, MOG_SCAN_JUMP,   MOG_KC_JUMP,   "JMP", 0},
     {{}, MOG_SCAN_M,      MOG_KC_M,      "SUB", 0},
     {{}, MOG_SCAN_F1,     MOG_KC_F1,     "ITM", 0},
-    {{}, MOG_SCAN_F2,     MOG_KC_F2,     "PSE", 0},
-    {{}, MOG_SCAN_ESCAPE, MOG_KC_ESCAPE, "ESC", 0},
+    {{}, 0, 0, "SET", 0, MOG_OPEN_SETTINGS},
+    {{}, 0, 0, "NEW",  0, MOG_NEW_GAME},
+    {{}, 0, 0, "AUTO", 0, MOG_LOAD_AUTO},
+    {{}, 0, 0, "LOAD", 0, MOG_OPEN_SAVE_LIST},
+    {{}, 0, 0, "CODE", 0, MOG_PROMPT_CODE},
 };
 #define N_BUTTONS (sizeof(Buttons) / sizeof(Buttons[0]))
 
@@ -170,8 +189,11 @@ layout_buttons(int game_width, int inset)
     place_button(BTN_JUMP, right - jump_diameter - 9, 253, jump_diameter, jump_diameter);
     place_button(BTN_SUB, right - 100, 189, 75, 49);
     place_button(BTN_ITEM, right - 178, 189, 71, 49);
-    place_button(BTN_ESCAPE, left + 12, 24, 64, 40);
-    place_button(BTN_PAUSE, right - 76, 24, 64, 40);
+    place_button(BTN_SETTINGS, left + 12, 24, 66, 42);
+    for (int i = 0; i < MOG_IOS_TITLE_BUTTON_COUNT; ++i) {
+        place_button(BTN_NEW + i, mog_ios_title_button_left(CanvasWidth, i), 344,
+                     MOG_IOS_TITLE_BUTTON_WIDTH, 36);
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -202,6 +224,8 @@ static const unsigned char Font[][5] = {
     {0x5,0x5,0x6,0x5,0x5},  /* K */
     {0x4,0x4,0x4,0x4,0x7},  /* L */
     {0x5,0x7,0x7,0x5,0x5},  /* M */
+    {0x5,0x7,0x7,0x7,0x5},  /* N */
+    {0x7,0x5,0x5,0x5,0x7},  /* O */
     {0x6,0x5,0x6,0x4,0x4},  /* P */
     {0x3,0x4,0x2,0x1,0x6},  /* S */
     {0x7,0x2,0x2,0x2,0x2},  /* T */
@@ -210,7 +234,7 @@ static const unsigned char Font[][5] = {
     {0x5,0x5,0x5,0x7,0x5},  /* W */
     {0x5,0x5,0x2,0x5,0x5},  /* X */
 };
-static const char FontChars[] = "0123456789:,ABCDEFGIJKLMPSTUVWX";
+static const char FontChars[] = "0123456789:,ABCDEFGIJKLMNOPSTUVWX";
 #define FONT_SCALE 2  /* each font pixel becomes a 2x2 block */
 
 /* ------------------------------------------------------------------ */
@@ -293,18 +317,27 @@ action_distance(int button, double x, double y)
     return sd_rbox(x, y, area.x + area.w / 2.0, area.y + half_height, area.w / 2.0, half_height, radius);
 }
 
+static bool
+button_visible(int button)
+{
+    if (button >= BTN_NEW) return STATE == 2;
+    if (button == BTN_SETTINGS) return STATE >= 4;
+    return STATE != 2;
+}
+
 static int
 hit_button(int x, int y)
 {
     if (x < 0 || y < 0 || x >= CanvasWidth || y >= CanvasHeight) {
         return -1;
     }
-    if (dpad_distance(x, y) < 9) {
+    if (button_visible(BTN_UP) && dpad_distance(x, y) < 9) {
         return dpad_direction(x, y);
     }
     int hit = -1;
     double nearest = 8;
     for (int button = BTN_ATTACK; button < (int)N_BUTTONS; button++) {
+        if (!button_visible(button)) continue;
         const double distance = action_distance(button, x, y);
         if (distance < nearest) {
             hit = button;
@@ -345,7 +378,7 @@ find_touch_slot(long long fingerId, int source)
 }
 
 static void
-set_touch_button(int slot, int button)
+set_touch_button(int slot, int button, bool began = false)
 {
     int previous = TouchSlots[slot].button;
     if (previous == button) {
@@ -354,15 +387,25 @@ set_touch_button(int slot, int button)
     TouchSlots[slot].button = button;
     if (previous >= 0) {
         TouchButton *released = &Buttons[previous];
-        if (--released->touches == 0) {
+        if (--released->touches == 0 && !released->action) {
             push_key_event(released->scancode, released->sym, 0);
         }
     }
     if (button >= 0) {
         TouchButton *pressed = &Buttons[button];
         if (pressed->touches++ == 0) {
-            push_key_event(pressed->scancode, pressed->sym, 1);
+            if (!pressed->action) push_key_event(pressed->scancode, pressed->sym, 1);
+            else if (began) mog_ios_request_save_action(pressed->action);
         }
+    }
+}
+
+void mog_ios_touch_release_all(void)
+{
+    for (int slot = 0; slot < MAX_TOUCH_SLOTS; ++slot) {
+        set_touch_button(slot, -1);
+        TouchSlots[slot].fingerId = -1;
+        TouchSlots[slot].source = -1;
     }
 }
 
@@ -380,7 +423,7 @@ handle_finger(int phase, int x, int y, long long fingerId, int source)
         }
         return;
     }
-    if (phase != 0 && phase != 1) {
+    if ((phase != 0 && phase != 1) || mog_ios_save_menu_visible()) {
         return;
     }
     if (slot < 0) {
@@ -392,7 +435,11 @@ handle_finger(int phase, int x, int y, long long fingerId, int source)
     }
     TouchSlots[slot].x = x;
     TouchSlots[slot].y = y;
-    set_touch_button(slot, hit_button(x, y));
+    // Sliding a finger while playing must not activate a save button.
+    int button = hit_button(x, y);
+    if (phase == 1 && button >= 0 && Buttons[button].action &&
+        TouchSlots[slot].button != button) button = -1;
+    set_touch_button(slot, button, phase == 0);
 }
 
 static int SDLCALL
@@ -748,6 +795,46 @@ mog_ios_touch_init(void)
     OverlayReady = 1;
 }
 
+int
+mog_ios_canvas_mapping(MogIosCanvasMapping *mapping)
+{
+    if (!VideoRenderer || !SDL2_RenderWindowToLogical) return false;
+
+    // Invert the exact same renderer mapping used by UIKit touch input,
+    // including its drawable scale and any letterboxing.
+    constexpr int span = 256;
+    float x0, y0, x1, y1;
+    SDL2_RenderWindowToLogical(VideoRenderer, 0, 0, &x0, &y0);
+    SDL2_RenderWindowToLogical(VideoRenderer, span, span, &x1, &y1);
+    if (!(x1 > x0 && y1 > y0)) return false;
+    *mapping = {x0, y0, span / (x1 - x0), span / (y1 - y0)};
+    return 1;
+}
+
+static bool
+update_native_controls()
+{
+    MogIosCanvasMapping m;
+    if (!mog_ios_canvas_mapping(&m)) return false;
+    static const char *const symbols[N_BUTTONS] = {
+        "chevron.up", "chevron.down", "chevron.left", "chevron.right",
+        nullptr, nullptr, nullptr, nullptr, "gearshape", "plus", "arrow.clockwise", "folder", "key"
+    };
+    MogIosControlVisual controls[N_BUTTONS];
+    for (int i = 0; i < (int)N_BUTTONS; i++) {
+        const TouchButton &button = Buttons[i];
+        const SDL_Rect &area = button.area;
+        const bool direction = i <= BTN_RIGHT;
+        const float inset = direction ? 3.0f : 0.0f;
+        controls[i] = {(area.x + inset - m.x0) * m.sx, (area.y + inset - m.y0) * m.sy,
+                       (area.w - 2 * inset) * m.sx, (area.h - 2 * inset) * m.sy,
+                       i == BTN_SETTINGS ? nullptr : button.label, symbols[i], direction ? MOG_CONTROL_DIRECTION :
+                           (is_primary_action(i) ? MOG_CONTROL_ACTION : MOG_CONTROL_PILL),
+                       button_visible(i), button.touches > 0};
+    }
+    return mog_ios_uikit_draw_controls(controls, N_BUTTONS) != 0;
+}
+
 void
 mog_ios_touch_draw(SDL_Surface *screen)
 {
@@ -760,13 +847,16 @@ mog_ios_touch_draw(SDL_Surface *screen)
     /* keep retrying until SDL's window exists (idempotent once installed) */
     mog_ios_uikit_touch_install();
 
+    const bool native = update_native_controls();
+    if (native && !DiagEnabled) return;
+
     const SDL_Palette *palette = screen->format->palette;
     if (!ColorsReady || memcmp(OverlayPalette, palette->colors, sizeof(OverlayPalette)) != 0) {
         memcpy(OverlayPalette, palette->colors, sizeof(OverlayPalette));
-        build_lut(screen, LUTFill, 37, 52, 70, 46);
-        build_lut(screen, LUTPress, 84, 145, 210, 112);
-        build_lut(screen, LUTJump, 123, 85, 31, 54);
-        build_lut(screen, LUTJumpPress, 225, 151, 56, 128);
+        build_lut(screen, LUTFill, 37, 52, 70, 0);
+        build_lut(screen, LUTPress, 84, 145, 210, 26);
+        build_lut(screen, LUTJump, 123, 85, 31, 0);
+        build_lut(screen, LUTJumpPress, 225, 151, 56, 26);
         build_lut(screen, LUTEdge, 157, 182, 207, 96);
         build_lut(screen, LUTJumpEdge, 229, 176, 89, 112);
         build_lut(screen, LUTArrowEdge, 230, 230, 235, 120);
@@ -784,9 +874,11 @@ mog_ios_touch_draw(SDL_Surface *screen)
     }
     DrawSurf = screen;
 
-    draw_dpad();
-    for (i = BTN_ATTACK; i < (int)N_BUTTONS; i++) {
-        draw_action(i);
+    if (!native) {
+        if (button_visible(BTN_UP)) draw_dpad();
+        for (i = BTN_ATTACK; i < (int)N_BUTTONS; i++) {
+            if (button_visible(i)) draw_action(i);
+        }
     }
     draw_debug(screen);
 

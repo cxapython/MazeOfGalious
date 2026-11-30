@@ -1,3 +1,6 @@
+#ifdef MOG_IOS
+#include "ios/ios_preferences.h"
+#endif
 #include "SDL.h"
 #include "SDL_mixer.h"
 #include "SDL_sound.h"
@@ -372,6 +375,11 @@ void myMusicPlayer(void *udata, Uint8 *stream, int len)
 {
 	int i,act=0;
 	Sint16 *ptr2;
+#ifdef MOG_IOS
+	const int volume = mog_ios_music_level();
+#else
+	const int volume = music_volume;
+#endif
 
 	if (stream!=0) {
 		ptr2=(Sint16 *)stream;
@@ -396,7 +404,7 @@ void myMusicPlayer(void *udata, Uint8 *stream, int len)
 						decoded=Sound_Decode(music_sound[music_position]);
 						ptr=(Sint16 *)music_sound[music_position]->buffer;
 						for(i=0;i<decoded;i+=2,ptr++,ptr2++) {
-							*ptr2=((Sint32(*ptr)*Sint32(music_volume))/127);
+							*ptr2=((Sint32(*ptr)*Sint32(volume))/127);
 						} /* for */ 
 						act+=decoded;
 					} /* if */ 

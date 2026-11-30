@@ -94,6 +94,11 @@ if (MOG_IOS)
 
 	set(IOS_SOURCES
 		sources/ios/ios_touch.h
+		sources/ios/ios_code.h
+		sources/ios/ios_text.h
+		sources/ios/ios_save.h
+		sources/ios/ios_preferences.h
+		sources/ios/ios_save.mm
 		sources/ios/ios_shim.mm
 		sources/ios/ios_touch.cpp
 		sources/ios/img_stubs.c
@@ -161,6 +166,7 @@ if (MOG_IOS)
 
 	# SDL2main.a provides real main() -> SDL_UIKitRunApp(); the game's main()
 	# must therefore be renamed SDL_main.
+	set_source_files_properties(sources/ios/ios_save.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 	set_source_files_properties(sources/main.cpp PROPERTIES
 		COMPILE_DEFINITIONS "main=SDL_main")
 
@@ -203,6 +209,9 @@ if (MOG_IOS)
 		${IOS_DEPS}/lib/libogg.a
 		"-framework Foundation"
 		"-framework UIKit"
+		"-framework CoreGraphics"
+		"-framework QuartzCore"
+		"-framework GameController"
 	)
 
 	set_target_properties(MazeOfGalious PROPERTIES MACOSX_BUNDLE_BUNDLE_NAME "Maze of Galious")

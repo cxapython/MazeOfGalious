@@ -254,20 +254,23 @@ void generatepassword(char *passwd)
 } /* generatepassword */ 
 
 
+bool validpassword(const char *passwd)
+{
+	char pt[45];
+	memcpy(pt, passwd, sizeof(pt));
+	addchecksum(pt);
+	return pw_checksumchars2num(pt[43], pt[44]) == pw_checksumchars2num(passwd[43], passwd[44]);
+}
+
 bool readpassword(char *passwd)
 {
 	int i;
-	char pt[45];
 	bool bits[45*5];
 	bool BCD[4];
 	bool block[5];
 	int val;
 
-	for(i=0;i<45;i++) pt[i]=passwd[i];
-	addchecksum(pt);
-	unsigned char computed_checksum = pw_checksumchars2num (pt[43], pt[44]);
-	unsigned char entered_checksum  = pw_checksumchars2num (passwd[43], passwd[44]);
-	if (computed_checksum - entered_checksum) return false;
+	if (!validpassword(passwd)) return false;
 
 	characters2bits(bits,passwd);
 

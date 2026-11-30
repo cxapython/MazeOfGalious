@@ -1,3 +1,6 @@
+#ifdef MOG_IOS
+#include "ios/ios_preferences.h"
+#endif
 #include "math.h"
 #include "stdio.h"
 #include "stdlib.h" 
@@ -16,6 +19,9 @@
 #include "mog.h"
 #include "object.h"
 #include "filehandling.h"
+#ifdef MOG_IOS
+#include "ios/ios_text.h"
+#endif
 
 /* Paths: */ 
 extern char *default_g_path;
@@ -226,6 +232,14 @@ void ReleaseGraphics(void)
 
 void SetSFXVolume(int volume) 
 {
+#ifdef MOG_IOS
+	// Apply to the complete effects bus, including chunks already playing.
+	if (sound_enabled) {
+		SDL_LockAudio();
+		Mix_Volume(-1, mog_ios_effects_level());
+		SDL_UnlockAudio();
+	}
+#else
 	if (sound_enabled) {
 		Mix_VolumeChunk(S_gamestart,volume);
 		Mix_VolumeChunk(S_jump,volume);
@@ -294,6 +308,7 @@ void SetSFXVolume(int volume)
 		Mix_VolumeChunk(S_bdemonbullet,volume);
 		Mix_VolumeChunk(S_lightning,volume);
 	} /* if */ 
+#endif
 } /* SetSFXVolume */ 
 
 
@@ -378,7 +393,7 @@ void GameEnd(void)
 	ReleaseGraphics();
 	ReleaseSound(true);
 
-	if (room_tiles!=NULL) delete room_tiles;
+	if (room_tiles!=NULL) delete[] room_tiles;
 } /* FinishGame */ 
 
 
@@ -1532,6 +1547,31 @@ void drawmap(BYTE *screen,int dx,int dy,int type)
 } /* drawmap */ 
 
 
+#ifdef MOG_IOS
+static void draw_native_hud_label(BYTE *screen, int pitch, const char *text, int x, int y, int width)
+{
+	// Remove only the lettering baked into the HUD atlas, leaving its bars
+	// and item icons intact. Extend the neighboring blank texture inwards.
+	for (int row = y; row < y + TILE_SIZE_Y; ++row) {
+		BYTE *line = screen + row * pitch;
+		for (int col = 0; col < width; ++col)
+			line[x + col] = line[x - 1 - (col % 6)];
+	}
+	mog_ios_print_text(text, strlen(text), x, y, width, MOG_TEXT_HUD, true);
+}
+
+static void draw_hud_count(const char *text, int x, int y, BYTE *screen, int dx, int dy)
+{
+	if (mog_ios_native_text_enabled()) {
+		mog_ios_print_text(text, strlen(text), x, y, 3 * TILE_SIZE_X, MOG_TEXT_NUMBER);
+	} else {
+		tile_print(const_cast<char *>(text), x, y, screen, dx, dy);
+	}
+}
+#else
+#define draw_hud_count tile_print
+#endif
+
 void drawstats(BYTE *screen,int dx,int dy)
 {
 	int i,val;
@@ -1542,13 +1582,22 @@ void drawstats(BYTE *screen,int dx,int dy)
 	tiles[stats_tile]->
 		draw(GAME_VIEW_X+TILE_SIZE_X*2,0,TILE_SIZE_X*30,TILE_SIZE_Y*3,screen,col_buffer,dx,dy,dx);
 
+#ifdef MOG_IOS
+	if (mog_ios_native_text_enabled()) {
+		draw_native_hud_label(screen, dx, "波波龙", GAME_VIEW_X + 80, 0, 52);
+		draw_native_hud_label(screen, dx, "阿佛洛狄忒", GAME_VIEW_X + 216, 0, 84);
+		draw_native_hud_label(screen, dx, "生命", GAME_VIEW_X + 166, TILE_SIZE_Y, 45);
+		draw_native_hud_label(screen, dx, "经验", GAME_VIEW_X + 166, 2*TILE_SIZE_Y, 45);
+	}
+#endif
+
 	/* Flechas, monedas y llaves: */ 
 	sprintf(tmp,"%.3i",n_arrows);
-	tile_print(tmp,GAME_VIEW_X+TILE_SIZE_X*24,0,screen,dx,dy);
+	draw_hud_count(tmp,GAME_VIEW_X+TILE_SIZE_X*24,0,screen,dx,dy);
 	sprintf(tmp,"%.3i",n_coins);
-	tile_print(tmp,GAME_VIEW_X+TILE_SIZE_X*24,TILE_SIZE_Y,screen,dx,dy);
+	draw_hud_count(tmp,GAME_VIEW_X+TILE_SIZE_X*24,TILE_SIZE_Y,screen,dx,dy);
 	sprintf(tmp,"%.3i",n_keys);
-	tile_print(tmp,GAME_VIEW_X+TILE_SIZE_X*24,TILE_SIZE_Y*2,screen,dx,dy);
+	draw_hud_count(tmp,GAME_VIEW_X+TILE_SIZE_X*24,TILE_SIZE_Y*2,screen,dx,dy);
 
 	/* Armas: */ 
 	if (current_weapon==0) 
@@ -1623,7 +1672,10 @@ void drawstats(BYTE *screen,int dx,int dy)
 	tile_print(tmp,0,TILE_SIZE_Y,screen,dx,dy);
 */ 
 
-} /* drawstats */ 
+} /* drawstats */
+#ifndef MOG_IOS
+#undef draw_hud_count
+#endif
 
 
 #include "cjkfont.h"
@@ -1661,12 +1713,49 @@ static int cjk_lookup_glyph(unsigned short cp)
 	return -1;
 } /* cjk_lookup_glyph */
 
+#ifdef MOG_IOS
+// The legacy a-h characters address pictures in the atlas, not text.
+static bool is_icon_char(char c) { return c >= 'a' && c <= 'h'; }
+
+static int draw_native_text_run(const char *text, int x, int y, BYTE *screen,
+                                int dx, int dy, bool clear, int &advance)
+{
+	int bytes = 0, cells = 0, leading_spaces = 0;
+	while (text[bytes] && !is_icon_char(text[bytes])) {
+		const unsigned char c = static_cast<unsigned char>(text[bytes]);
+		if (cells == leading_spaces && c == ' ') ++leading_spaces;
+		if ((c & 0xc0) != 0x80) ++cells;
+		++bytes;
+	}
+	advance = cells * TILE_SIZE_X;
+	if (clear) {
+		const int left = max(0, x), top = max(0, y);
+		const int width = min(dx, x + advance) - left;
+		const int height = min(dy, y + TILE_SIZE_Y) - top;
+		if (width > 0 && height > 0) B_rectangle(screen, left, top, width, height, dx, 0);
+	}
+	if (cells > leading_spaces) {
+		mog_ios_print_text(text + leading_spaces, bytes - leading_spaces,
+		                   x + leading_spaces * TILE_SIZE_X, y, advance - leading_spaces * TILE_SIZE_X);
+	}
+	return bytes;
+}
+#endif
+
 void tile_print(char *str,int x,int y,BYTE *screen,int dx,int dy)
 {
 	int i;
 	int xx=x;
 
 	for(i=0;str[i]!=0;i++) {
+#ifdef MOG_IOS
+		if (mog_ios_native_text_enabled() && !is_icon_char(str[i])) {
+			int advance;
+			i += draw_native_text_run(str+i, xx, y, screen, dx, dy, false, advance) - 1;
+			xx += advance;
+			continue;
+		}
+#endif
 		if ((str[i]&0x80)!=0) {
 			unsigned short cjk_cp;
 			int cjk_len=utf8_decode_char(str+i,&cjk_cp);
@@ -1715,6 +1804,14 @@ void tile_print2(char *str,int x,int y,BYTE *screen,int dx,int dy)
 	int xx=x;
 
 	for(i=0;str[i]!=0;i++) {
+#ifdef MOG_IOS
+		if (mog_ios_native_text_enabled() && !is_icon_char(str[i])) {
+			int advance;
+			i += draw_native_text_run(str+i, xx, y, screen, dx, dy, true, advance) - 1;
+			xx += advance;
+			continue;
+		}
+#endif
 		B_rectangle(screen,xx,y,TILE_SIZE_X,TILE_SIZE_Y,dx,0);
 		if ((str[i]&0x80)!=0) {
 			unsigned short cjk_cp;
@@ -1769,7 +1866,7 @@ bool loadroom(int map,int map_x,int map_y)
 	int n_smokes=0;
 
 	if (room_tiles!=NULL) {
-		delete room_tiles;
+		delete[] room_tiles;
 		room_tiles=NULL;
 	} /* if */ 
 

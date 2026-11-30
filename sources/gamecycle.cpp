@@ -18,6 +18,15 @@
 #include "object.h"
 #include "filehandling.h"
 
+#ifdef MOG_IOS
+#include <stdint.h>
+#include "ios/ios_save.h"
+#include "ios/ios_text.h"
+#include "ios/ios_touch.h"
+#include "ios/ios_code.h"
+extern bool validpassword(const char *passwd);
+#endif
+
 /* Paths: */ 
 
 
@@ -320,6 +329,284 @@ void DebugReport(void)
 } /* DebugReport */ 
 
 
+#ifdef MOG_IOS
+namespace {
+// The v1 format snapshots a whole normal room, including temporary puzzle
+// tiles, enemies and dropped items. No pointers, graphics or audio handles.
+// If the layout or the meaning of a field changes, bump CheckpointVersion.
+#define CHECKPOINT_FIELDS(X) \
+	X(map) X(map_x) X(map_y) X(pers_x) X(pers_y) X(pers_pos) X(pers_right) \
+	X(pers_state) X(pers_substate) X(pers_walk_state) X(jump_inertia) \
+	X(sword) X(old_sword) X(sword_x) X(sword_y) X(sword_time) X(in_ladder) \
+	X(previous_x_collision) X(previous_y_collision) X(hit_time) X(character) \
+	X(live_character) X(can_revive_character) X(current_weapon) \
+	X(n_fired_arrows) X(n_fired_mines) X(in_door) X(freezed) \
+	X(in_water) X(in_lava) X(water_counter) X(lava_counter) X(mine_stepped) \
+	X(item) X(world_item) X(cross) X(world_key) X(next_world) X(world_doors_open) \
+	X(stone_hit_counter) X(bible_counter) X(bible_subcounter) X(ZEUS_password) \
+	X(room_slimes) X(room_waterdragons) X(room_reddragon) X(slime_counter) \
+	X(room_watermonster) X(room_fallingstones) X(room_rollingstones) X(stones_counter) \
+	X(room_blobs) X(room_demonroom) X(world5_room44_state) X(world5_room44_state2) \
+	X(world5_room44_state3) X(world5_room64_state) X(world6_room35_state) \
+	X(world7_room12_state) X(world8_room12_state) X(room26_state) X(room56_state) \
+	X(room_bfly) X(room_fairy) X(room_appearwall) X(room_appearwall_x) X(room_appearwall_y) \
+	X(appearwall_record_x) X(appearwall_record_y) X(fairy_x) X(fairy_y) \
+	X(watermonster_state) X(world3_room06_counter) X(world4_state) \
+	X(world10_door_x) X(world10_door_y) X(room_lava) X(lava_state) \
+	X(room_piranhas) X(piranhas_counter) X(room_birds) X(n_arrows) X(n_coins) X(n_keys) \
+	X(player_energy) X(player_experience) X(player_max) X(player_denergy) X(player_dexperience) \
+	X(jumping_from_elevator) X(character_over_vertical_lever) X(n_objects) \
+	X(lever_room_x) X(lever_room_y) X(lever_x) X(lever_y) X(lever_going_to) \
+	X(HP_room_x) X(HP_room_y) X(HP_obj) X(HP_obj_type) X(HP_obj_aux)
+
+constexpr unsigned CheckpointMagic = 0x53474f4d; // "MOGS" on arm64 iOS
+constexpr unsigned CheckpointVersion = 1;
+constexpr int SavedRoomWidth = 32, SavedRoomHeight = 20;
+constexpr Uint32 AutosaveInterval = 10000;
+
+struct CheckpointState {
+#define FIELD(name) decltype(::name) name;
+	CHECKPOINT_FIELDS(FIELD)
+#undef FIELD
+	int tiles[SavedRoomWidth * SavedRoomHeight];
+	MOGObject objects[MAX_OBJECTS];
+};
+
+static_assert(sizeof(int) == 4 && sizeof(bool) == 1 && sizeof(MOGObject) == 104,
+              "iOS checkpoint data layout changed");
+
+struct CheckpointFile {
+	uint32_t magic, version, checksum;
+	CheckpointState state;
+};
+
+CheckpointFile autosave = {CheckpointMagic, CheckpointVersion};
+bool autosave_dirty = false;
+bool have_checkpoint = false;
+bool save_menu_pending = false;
+bool save_menu_recordable = false;
+Uint32 last_auto_write = 0;
+const char *checkpoint_notice = nullptr;
+Uint32 checkpoint_notice_time = 0;
+
+uint32_t checkpoint_checksum(const CheckpointState &state)
+{
+	const auto *data = reinterpret_cast<const unsigned char *>(&state);
+	uint32_t hash = 2166136261u;
+	for (size_t i = 0; i < sizeof(state); ++i) hash = (hash ^ data[i]) * 16777619u;
+	return hash;
+}
+
+bool valid_field(const int &) { return true; }
+bool valid_field(const bool &value)
+{
+	// Check the raw byte before evaluating a bool received from disk.
+	return *reinterpret_cast<const unsigned char *>(&value) <= 1;
+}
+template<class T, size_t N> bool valid_field(const T (&values)[N])
+{
+	for (const auto &v : values) if (!valid_field(v)) return false;
+	return true;
+}
+
+bool valid_checkpoint(const CheckpointFile &file)
+{
+	const auto &s = file.state;
+	if (file.magic != CheckpointMagic || file.version != CheckpointVersion ||
+	    file.checksum != checkpoint_checksum(s)) return false;
+#define FIELD(name) if (!valid_field(s.name)) return false;
+	CHECKPOINT_FIELDS(FIELD)
+#undef FIELD
+	if (s.map < 0 || s.map > 10 || s.map_x < 0 || s.map_x >= 15 || s.map_y < 0 || s.map_y >= 16 ||
+	    s.character < 0 || s.character > 1 || !s.live_character[s.character] || s.player_energy[s.character] <= 0 ||
+	    s.pers_state < S_QUIET || s.pers_state >= S_DEATH || s.pers_pos < 0 || s.pers_pos > 17 ||
+	    s.current_weapon < -1 || s.current_weapon > 5 || s.next_world < 0 || s.next_world > 11 ||
+	    s.n_objects < 0 || s.n_objects > MAX_OBJECTS || s.in_ladder < -1 || s.in_ladder >= s.n_objects ||
+	    s.in_door < -1 || s.in_door >= MAX_OBJECTS) return false;
+	for (int index : s.HP_obj) if (index < -1 || index >= MAX_OBJECTS) return false;
+	for (int tile : s.tiles) if (tile < 0 || tile >= n_tiles) return false;
+	return true;
+}
+
+MogSaveResult restore_checkpoint(bool selected)
+{
+	CheckpointFile file;
+	const auto result = mog_ios_read_save(selected, &file, sizeof(file));
+	if (result != MOG_SAVE_OK) return result;
+	if (!valid_checkpoint(file)) return MOG_SAVE_ERROR;
+
+	const auto &s = file.state;
+#define FIELD(name) memcpy(&name, &s.name, sizeof(name));
+	CHECKPOINT_FIELDS(FIELD)
+#undef FIELD
+	delete[] room_tiles;
+	room_size_x = SavedRoomWidth;
+	room_size_y = SavedRoomHeight;
+	room_tiles = new int[SavedRoomWidth * SavedRoomHeight];
+	memcpy(room_tiles, s.tiles, sizeof(s.tiles));
+	memcpy(object, s.objects, sizeof(s.objects));
+	to_enter_cut = 0;
+	fighting_demon = 0;
+	pause = false;
+	clear_typed_word();
+	Sound_release_music();
+	if (room_demonroom) Sound_create_music("demonroom2","demonroom1",0);
+	else if (map == 0) Sound_create_music("castle",0,0);
+	else Sound_create_music("world",0,0);
+	if (bible_subcounter > 0) Sound_pause_music();
+	STATE = 4;
+	SUBSTATE = 1;  // Room already restored; skip initialization and respawns.
+	return MOG_SAVE_OK;
+}
+
+void capture_checkpoint()
+{
+	auto &s = autosave.state;
+#define FIELD(name) memcpy(&s.name, &name, sizeof(name));
+	CHECKPOINT_FIELDS(FIELD)
+#undef FIELD
+	if (s.in_ladder >= s.n_objects || (s.in_ladder >= 0 && object[s.in_ladder].type != T_LADDER))
+		s.in_ladder = -1;
+	memcpy(s.tiles, room_tiles, sizeof(s.tiles));
+	memcpy(s.objects, object, n_objects * sizeof(*object));
+	memset(s.objects + n_objects, 0, (MAX_OBJECTS - n_objects) * sizeof(*object));
+	autosave_dirty = true;
+}
+#undef CHECKPOINT_FIELDS
+
+void show_checkpoint_notice(const char *text)
+{
+	checkpoint_notice = text;
+	checkpoint_notice_time = SDL_GetTicks();
+}
+
+bool can_save_checkpoint()
+{
+	return ((STATE == 4 && SUBSTATE != 0) || STATE == 5 || STATE == 16) &&
+	    room_tiles && room_size_x == SavedRoomWidth && room_size_y == SavedRoomHeight &&
+	    n_objects >= 0 && n_objects <= MAX_OBJECTS && to_enter_cut == 0 &&
+	    (fighting_demon == 0 || (fighting_demon == 432 && !room_demonroom)) &&
+	    player_energy[character] > 0 && pers_state < S_DEATH;
+}
+
+bool can_rescue_a6()
+{
+	if (STATE != 4 || map != 1 || map_x != 0 || map_y != 5 || n_keys != 0 || !can_save_checkpoint()) return false;
+	if (pers_state == S_DOORPASS) return false;
+	for (int i = 0; i < n_objects; ++i) {
+		const auto &door = object[i];
+		if (door.type == T_WKEYDOOR && door.state >= 0 && pers_x + TILE_SIZE_X < door.x + TILE_SIZE_X / 2) return true;
+	}
+	return false;
+}
+
+void draw_checkpoint_room(BYTE *screen, int dx, int dy)
+{
+	memset(screen, 0, dx * dy);
+	memset(col_buffer, 0, dx * dy);
+	drawmap(screen, dx, dy, 0);
+	drawcharacter(screen, dx, dy);
+	drawstats(screen, dx, dy);
+}
+
+void update_checkpoints(int previous_state, BYTE *screen, int dx, int dy)
+{
+	const bool can_save = can_save_checkpoint();
+	if (can_save) {
+		bool new_room = !have_checkpoint || map != autosave.state.map ||
+		    map_x != autosave.state.map_x || map_y != autosave.state.map_y;
+		capture_checkpoint();
+		have_checkpoint = true;
+		if (new_room || SDL_GetTicks() - last_auto_write >= AutosaveInterval) mog_ios_flush_autosave();
+	} else if (previous_state == 19 && STATE == 0) {
+		mog_ios_flush_autosave();
+	}
+	if (checkpoint_notice && SDL_GetTicks() - checkpoint_notice_time < 2500 &&
+	    (STATE == 2 || STATE == 4 || STATE == 5)) {
+		int cells = 0;
+		for (const unsigned char *p = reinterpret_cast<const unsigned char *>(checkpoint_notice); *p; ++p)
+			if ((*p & 0xc0) != 0x80) ++cells;
+		int width = cells * TILE_SIZE_X;
+		if (mog_ios_native_text_enabled()) {
+			width += 32;
+			mog_ios_print_text(checkpoint_notice, strlen(checkpoint_notice), (dx - width) / 2,
+			                   STATE == 2 ? 382 : GAME_VIEW_Y + 12, width, MOG_TEXT_NOTICE, true);
+		} else {
+			tile_print2(const_cast<char *>(checkpoint_notice), (dx - width) / 2,
+			            STATE == 2 ? 383 : GAME_VIEW_Y + 12, screen, dx, dy);
+		}
+	}
+}
+} // namespace
+
+namespace {
+enum { MaxSaveCode = 45, MaxSpell = 16 };
+struct PendingCode {
+	bool ready, spell, valid_format;
+	int length;
+	char text[MaxSaveCode + 1];
+};
+PendingCode pending_code;
+} // namespace
+
+void mog_ios_submit_code(bool spell, const char *text)
+{
+	pending_code = {};
+	pending_code.ready = true;
+	pending_code.spell = spell;
+	if (!text) return;
+	const int limit = spell ? MaxSpell : MaxSaveCode;
+	for (const unsigned char *p = reinterpret_cast<const unsigned char *>(text); *p; ++p) {
+		unsigned char c = *p;
+		if (c == ' ' || c == '\t' || c == '\r' || c == '\n' || (!spell && c == '-')) continue;
+		if (c >= 'a' && c <= 'z') c = c - 'a' + 'A';
+		if ((c < 'A' || c > 'Z') && (spell || c < '0' || c > '9')) return;
+		if (pending_code.length >= limit) return;
+		pending_code.text[pending_code.length++] = c;
+	}
+	pending_code.valid_format = spell ? pending_code.length > 0 : pending_code.length == MaxSaveCode;
+}
+
+bool mog_ios_checkpoint_location(const void *data, size_t size, int &world, int &x, int &y)
+{
+	constexpr size_t header = offsetof(CheckpointFile, state);
+	static_assert(offsetof(CheckpointState, map_y) == 2 * sizeof(int), "v1 checkpoint location layout");
+	if (!data || size < header + 3 * sizeof(int)) return false;
+	uint32_t magic, version;
+	const auto *bytes = static_cast<const unsigned char *>(data);
+	memcpy(&magic, bytes, sizeof(magic));
+	memcpy(&version, bytes + sizeof(magic), sizeof(version));
+	if (magic != CheckpointMagic || version != CheckpointVersion) return false;
+	int location[3];
+	memcpy(location, bytes + header, sizeof(location));
+	world = location[0]; x = location[1]; y = location[2];
+	return world >= 0 && world <= 10 && x >= 0 && x < 15 && y >= 0 && y < 16;
+}
+
+void mog_ios_finish_save_frame(const unsigned char *pixels, int pitch, const SDL_Palette *palette)
+{
+	if (!save_menu_pending) return;
+	save_menu_pending = false;
+	const void *snapshot = nullptr;
+	if (save_menu_recordable) {
+		autosave.checksum = checkpoint_checksum(autosave.state);
+		snapshot = &autosave;
+	}
+	if (!mog_ios_show_saves(snapshot, sizeof(autosave), pixels + GAME_VIEW_Y * pitch + GAME_VIEW_X,
+	                        SavedRoomWidth * TILE_SIZE_X, SavedRoomHeight * TILE_SIZE_Y, pitch, palette,
+	                        can_rescue_a6())) show_checkpoint_notice("无法打开存档列表");
+}
+
+void mog_ios_flush_autosave()
+{
+	if (autosave_dirty) {
+		last_auto_write = SDL_GetTicks();
+		autosave.checksum = checkpoint_checksum(autosave.state);
+		if (mog_ios_write_autosave(&autosave, sizeof(autosave))) autosave_dirty = false;
+	}
+}
+#endif
+
 void GameCycle(BYTE *screen,int dx,int dy)
 {
 	char tmp[256];
@@ -329,7 +616,68 @@ void GameCycle(BYTE *screen,int dx,int dy)
 	keyboard = (unsigned char *)SDL_GetKeyState(NULL);
 
 	frame_counter++;
-
+	bool escape_pressed = (keyboard[SDLK_ESCAPE] && !old_keyboard[SDLK_ESCAPE]);
+	bool pause_pressed = (keyboard[PAUSE_KEY] && !old_keyboard[PAUSE_KEY]);
+#ifdef MOG_IOS
+	const int previous_state = STATE;
+	const unsigned save_actions = mog_ios_take_save_actions();
+	escape_pressed = escape_pressed || (save_actions & MOG_MENU_BACK);
+	pause_pressed = pause_pressed || (save_actions & MOG_MENU_PAUSE);
+	const PendingCode code = pending_code;
+	pending_code.ready = false;
+	const bool loading_auto = previous_state == 2 && (save_actions & MOG_LOAD_AUTO);
+	const bool loading_selected = (save_actions & MOG_LOAD_SELECTED) != 0;
+	bool restored = false;
+	if (loading_auto || loading_selected) {
+		switch (restore_checkpoint(loading_selected)) {
+		case MOG_SAVE_OK:
+			checkpoint_notice = nullptr;
+			capture_checkpoint();
+			have_checkpoint = true;
+			autosave_dirty = false;
+			last_auto_write = SDL_GetTicks();
+			draw_checkpoint_room(screen, dx, dy);
+			restored = true;
+			break;
+		case MOG_SAVE_MISSING:
+			show_checkpoint_notice(loading_selected ? "找不到这份存档" : "暂无自动存档");
+			break;
+		case MOG_SAVE_ERROR:
+			show_checkpoint_notice("读档失败");
+			break;
+		}
+	}
+	if (!restored && (save_actions & MOG_RESCUE_A6) && can_rescue_a6()) {
+		// Take the same route into the castle as the normal World 1 exit.
+		map = 0;
+		map_x = 3;
+		map_y = 12;
+		pers_x = 9 * TILE_SIZE_X;
+		pers_y = 5 * TILE_SIZE_Y;
+		in_door = -1;
+		STATE = 9;
+		SUBSTATE = 0;
+	}
+	if (!restored && (save_actions & MOG_RETURN_TITLE) && STATE == 4) {
+		mog_ios_flush_autosave();
+		Sound_release_music();
+		STATE = 0;
+		SUBSTATE = 0;
+	}
+	bool settings_opened = false;
+	if (!restored && (save_actions & MOG_OPEN_SETTINGS) && STATE >= 4) {
+		settings_opened = mog_ios_show_game_settings(STATE == 4, pause, can_rescue_a6());
+		if (!settings_opened) show_checkpoint_notice("无法打开设置");
+	}
+	const bool opening_room_saves = !restored && !settings_opened && previous_state == 4 && STATE == 4 &&
+	                              SUBSTATE != 0 && (save_actions & MOG_OPEN_GAME_SAVES);
+	if (opening_room_saves) {
+		// Redraw exactly the state being frozen, before the next simulation step.
+		draw_checkpoint_room(screen, dx, dy);
+		save_menu_pending = true;
+		save_menu_recordable = can_save_checkpoint();
+	} else if (!restored && !settings_opened)
+#endif
 	switch(STATE) {
 
 	/* APARECIENDO SIMBOLO DE KONAMI: */ 
@@ -390,6 +738,45 @@ void GameCycle(BYTE *screen,int dx,int dy)
 			memset(screen,0,dx*dy);
 //				set_palete((BYTE *)tiles_bmp->get_palete());
 			menu_bmp->draw(0,0,dx,dy,screen,dx,dy,dx);
+#ifdef MOG_IOS
+			static const char *const captions[] = {"新游戏", "自动存档", "存档列表", "输入密码"};
+			for (int i = 0; i < MOG_IOS_TITLE_BUTTON_COUNT; ++i) {
+				const int left = mog_ios_title_button_left(dx, i);
+				if (mog_ios_native_text_enabled()) {
+					mog_ios_print_text(captions[i], strlen(captions[i]), left, 322,
+					                   MOG_IOS_TITLE_BUTTON_WIDTH, MOG_TEXT_HEADING, true);
+				} else {
+					const int width = (strlen(captions[i]) / 3) * TILE_SIZE_X;
+					tile_print(const_cast<char *>(captions[i]), left + (MOG_IOS_TITLE_BUTTON_WIDTH-width)/2,
+					           323, screen, dx, dy);
+				}
+			}
+			if (code.ready && !code.spell) {
+				if (!code.valid_format) {
+					show_checkpoint_notice("请输入45位字母或数字");
+				} else if (!validpassword(code.text)) {
+					show_checkpoint_notice("密码错误");
+				} else {
+					strcpy(password, code.text);
+					checkpoint_notice = nullptr;
+					have_checkpoint = false;
+					developer_start_x = developer_start_y = developer_start_map = -1;
+					map = 0;
+					STATE = 3;
+					SUBSTATE = 0;
+					break;
+				}
+			}
+			if (save_actions & MOG_PROMPT_CODE) {
+				if (mog_ios_show_code_prompt(false)) break;
+				show_checkpoint_notice("无法打开密码输入");
+			}
+			if (save_actions & MOG_OPEN_SAVE_LIST) {
+				if (!mog_ios_show_saves(nullptr, 0, nullptr, 0, 0, 0, nullptr, false))
+					show_checkpoint_notice("无法打开存档列表");
+				break;
+			}
+#else
 			tile_print("按空格键开始",TILE_SIZE_X*13,TILE_SIZE_Y*19,screen,dx,dy);
 
 			sprintf(tmp,"F10 或 9 切换图形集:%s",g_path+9);
@@ -402,7 +789,17 @@ void GameCycle(BYTE *screen,int dx,int dy)
 			tile_print(tmp,TILE_SIZE_X*2,TILE_SIZE_Y*22,screen,dx,dy);
 			tile_print("按 K 键重新设置按键",TILE_SIZE_X*6,TILE_SIZE_Y*23,screen,dx,dy);
 
-			if (keyboard[SDLK_SPACE]  && !old_keyboard[SDLK_SPACE]) {
+#endif
+
+			if ((keyboard[SDLK_SPACE] && !old_keyboard[SDLK_SPACE])
+#ifdef MOG_IOS
+			    || (save_actions & MOG_NEW_GAME)
+#endif
+			) {
+#ifdef MOG_IOS
+				checkpoint_notice = nullptr;
+				have_checkpoint = false;
+#endif
 				developer_start_x=-1;
 				developer_start_y=-1;
 				developer_start_map=-1;
@@ -431,10 +828,12 @@ void GameCycle(BYTE *screen,int dx,int dy)
 				SUBSTATE=0;
 			} /* if */ 
 
+#ifndef MOG_IOS
 			if (SUBSTATE>=256) {
 				STATE=17;
 				SUBSTATE=0;
 			} /* if */ 
+#endif
 			break;
 	case 3: /* Se ha pulsado ESPACIO: */ 
 			if (SUBSTATE==0) Sound_play(S_gamestart);
@@ -491,6 +890,17 @@ void GameCycle(BYTE *screen,int dx,int dy)
 			drawmap(screen,dx,dy,0);
 
 			check_typed_word();
+#ifdef MOG_IOS
+			if (code.ready && code.spell) {
+				if (!code.valid_format) show_checkpoint_notice("请输入英文字母");
+				else {
+					clear_typed_word();
+					for (int i = 0; i < code.length; ++i)
+						last_word[i] = static_cast<SDLKey>(SDLK_a + code.text[code.length - 1 - i] - 'A');
+				}
+			}
+			if (save_actions & MOG_PROMPT_SPELL) mog_ios_show_code_prompt(true);
+#endif
 
 			if (!pause) {
 				if (room_demonroom) {
@@ -506,6 +916,9 @@ void GameCycle(BYTE *screen,int dx,int dy)
 						(next_world<=10 && fighting_demon==0 && map==10 && typed_word_p("hamalech"))) {
 						/* MONSTRUO!!!!!! */ 
 						char str[80],str2[80];
+#ifdef MOG_IOS
+						mog_ios_flush_autosave();  // Keep the checkpoint before the boss.
+#endif
 
 						clear_typed_word();
 						Sound_release_music();
@@ -719,7 +1132,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 
 			drawstats(screen,dx,dy);
 
-			if (keyboard[SDLK_ESCAPE] && !old_keyboard[SDLK_ESCAPE]) {
+			if (escape_pressed) {
 				OLDSTATE=STATE;
 				MENUOPTION=0;
 				STATE=19;
@@ -732,7 +1145,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 				SUBSTATE=0;
 			} /* if */ 
 
-			if (keyboard[PAUSE_KEY] && !old_keyboard[PAUSE_KEY]) {
+			if (pause_pressed) {
 				pause=(pause ? false:true);
 				if (pause) {
 					pause_state=-256;
@@ -1090,7 +1503,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 				} /* if */ 
 			} /* if */ 
 
-			if (keyboard[SDLK_ESCAPE] && !old_keyboard[SDLK_ESCAPE]) {
+			if (escape_pressed) {
 				OLDSTATE=STATE;
 				MENUOPTION=0;
 				STATE=19;
@@ -1140,7 +1553,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 
 			} /* if */ 
 
-			if (keyboard[SDLK_ESCAPE] && !old_keyboard[SDLK_ESCAPE]) {
+			if (escape_pressed) {
 				OLDSTATE=STATE;
 				MENUOPTION=0;
 				STATE=19;
@@ -1374,7 +1787,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 				if (SUBSTATE==8 && 
 					((keyboard[SDLK_SPACE] && !old_keyboard[SDLK_SPACE]) ||
 					 (keyboard[SDLK_RETURN] && !old_keyboard[SDLK_RETURN]) ||
-					 (keyboard[SDLK_ESCAPE] && !old_keyboard[SDLK_ESCAPE]) ||
+					 escape_pressed ||
 					 (keyboard[SDLK_k] && !old_keyboard[SDLK_k]))) {
 					STATE=2;
 					SUBSTATE=0;
@@ -1429,6 +1842,9 @@ void GameCycle(BYTE *screen,int dx,int dy)
 					if (SUBSTATE>72) {
 						j=(SUBSTATE-72)*TILE_SIZE_X;
 						if (j>dx) j=dx;
+#ifdef MOG_IOS
+						mog_ios_clip_text_left(j);
+#endif
 						if (j>0) {
 							for(i=0;i<dy;i++) {
 								memset(screen+i*dx,0,j);
@@ -1439,6 +1855,9 @@ void GameCycle(BYTE *screen,int dx,int dy)
 					if (SUBSTATE>160) {
 						j=(SUBSTATE-160)*TILE_SIZE_X;
 						if (j>dx) j=dx;
+#ifdef MOG_IOS
+						mog_ios_clip_text_left(j);
+#endif
 						if (j>0) {
 							for(i=0;i<dy;i++) {
 								memset(screen+i*dx,0,j);
@@ -1574,7 +1993,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 			
 			}
 
-			if (keyboard[SDLK_ESCAPE] && !old_keyboard[SDLK_ESCAPE]) {
+			if (escape_pressed) {
 				OLDSTATE=STATE;
 				MENUOPTION=0;
 				STATE=19;
@@ -1629,7 +2048,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 				SUBSTATE=0;
 			} /* if */ 
 
-			if (keyboard[SDLK_ESCAPE] && !old_keyboard[SDLK_ESCAPE]) {
+			if (escape_pressed) {
 				OLDSTATE=STATE;
 				MENUOPTION=0;
 				STATE=19;
@@ -1719,7 +2138,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 						} /* if */ 
 					} /* if */ 
 
-					if (!old_keyboard[SDLK_ESCAPE] && keyboard[SDLK_ESCAPE]) {
+					if (escape_pressed) {
 						STATE=0;
 						SUBSTATE=0;
 					} /* if */ 
@@ -1894,6 +2313,9 @@ void GameCycle(BYTE *screen,int dx,int dy)
 					if (SUBSTATE>66) {
 						j=(SUBSTATE-66)*TILE_SIZE_X;
 						if (j>dx) j=dx;
+#ifdef MOG_IOS
+						mog_ios_clip_text_left(j);
+#endif
 						if (j>0) {
 							for(i=0;i<dy;i++) {
 								memset(screen+i*dx,0,j);
@@ -2276,7 +2698,7 @@ void GameCycle(BYTE *screen,int dx,int dy)
 					   else sprintf(tmp,"世界 %.2i  %s%i",map,letter[map_x],map_y+1);
 				tile_print(tmp,TILE_SIZE_X*13,TILE_SIZE_Y*12,screen,dx,dy);
 
-				if (keyboard[SDLK_ESCAPE] && !old_keyboard[SDLK_ESCAPE]) {
+				if (escape_pressed) {
 					STATE=OLDSTATE;
 					guardar_configuracion("MoG.cfg");
 				} /* if */ 
@@ -2313,6 +2735,11 @@ void GameCycle(BYTE *screen,int dx,int dy)
 	} /* switch */ 
 
 	old_room_demonroom=room_demonroom;
+
+#ifdef MOG_IOS
+	if (!restored && !settings_opened && !(previous_state == 2 && STATE == 4))
+		update_checkpoints(previous_state, screen, dx, dy);
+#endif
 
 	/* Borrar los bordes de la pantalla: */ 
 	if (STATE==4 || STATE==16) {

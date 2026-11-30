@@ -30,13 +30,35 @@ void mog_ios_uikit_touch_install(void);
    fingerId is a stable per-touch identity. */
 void mog_ios_uikit_touch_cb(int phase, int x, int y, long long fingerId);
 
+/* SDL logical pixels to window points; also used by the native text pass. */
+struct MogIosCanvasMapping { float x0, y0, sx, sy; };
+int mog_ios_canvas_mapping(struct MogIosCanvasMapping *mapping);
+int mog_ios_uikit_prepare_overlay(void);
+
+enum { MOG_IOS_TITLE_BUTTON_COUNT = 4, MOG_IOS_TITLE_BUTTON_WIDTH = 120 };
+static inline int mog_ios_title_button_left(int width, int index)
+{
+    const int step = MOG_IOS_TITLE_BUTTON_WIDTH + 12;
+    return (width - (step * (MOG_IOS_TITLE_BUTTON_COUNT - 1) + MOG_IOS_TITLE_BUTTON_WIDTH)) / 2 + index * step;
+}
+
+/* Appearance only: UIKit draws these without taking part in hit testing. */
+enum MogIosControlStyle { MOG_CONTROL_DIRECTION, MOG_CONTROL_ACTION, MOG_CONTROL_PILL };
+struct MogIosControlVisual {
+    float x, y, width, height;
+    const char *label, *symbol;
+    enum MogIosControlStyle style;
+    int visible, pressed;
+};
+int mog_ios_uikit_draw_controls(const struct MogIosControlVisual *controls, int count);
+
 /* Registers the SDL2 finger-event watch (via dlopen'd SDL2) and prepares the
    overlay palette. Safe to call once SDL video is up. */
 void mog_ios_touch_init(void);
+void mog_ios_touch_release_all(void);
 
-/* Draws the virtual buttons onto the iOS presentation surface. Called after
-   Render(screen) and before SDL_Flip(screen) so the overlay is scaled
-   together with the game. */
+/* Updates the native overlay after Render(screen); draws the SDL fallback
+   and touch diagnostics on the presentation surface when needed. */
 void mog_ios_touch_draw(struct SDL_Surface *screen);
 
 #ifdef __cplusplus

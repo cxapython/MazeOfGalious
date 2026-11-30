@@ -20,6 +20,8 @@
 
 #ifdef MOG_IOS
 #include "ios/ios_touch.h"
+#include "ios/ios_save.h"
+#include "ios/ios_code.h"
 /* main.cpp is C++ but SDL2main.a (SDL_uikit_main.c.o) references the
    unmangled C symbol SDL_main; declare it extern "C" (the compile def
    main=SDL_main renames this declaration and the definition below). */
@@ -121,6 +123,9 @@ int main(int argc, char** argv)
 			
                 // grab keyboard events 
                 case SDL_KEYDOWN:
+#ifdef MOG_IOS
+                    if (mog_ios_code_prompt_visible() || mog_ios_save_menu_visible()) break;
+#endif
 #ifdef __APPLE__
                     // different quit shortcut on OSX: apple+Q
                     if (event.key.keysym.sym == SDLK_q) {
@@ -273,6 +278,10 @@ FIXME: the code below is a big copy/paste; it should be in a separate function i
 		
 		// game main loop
 		act_time = SDL_GetTicks();
+#ifdef MOG_IOS
+        // Freeze simulation while a native dialog or the save library owns input.
+        if (mog_ios_code_prompt_visible() || mog_ios_save_menu_visible()) time = act_time;
+#endif
         if (!quit && act_time - time >= REDRAWING_PERIOD) {
             int max_frame_step = 10;
             do {
@@ -300,6 +309,9 @@ FIXME: the code below is a big copy/paste; it should be in a separate function i
 				
                 act_time = SDL_GetTicks();
                 max_frame_step--;
+#ifdef MOG_IOS
+                if (mog_ios_code_prompt_visible() || mog_ios_save_menu_visible()) break;
+#endif
             } while (act_time - time >= REDRAWING_PERIOD && max_frame_step > 0);
 
         }
@@ -312,6 +324,9 @@ FIXME: the code below is a big copy/paste; it should be in a separate function i
 		SDL_Delay(1);		
 	}
 
+#ifdef MOG_IOS
+	mog_ios_flush_autosave();
+#endif
 	finalizeSDL();
 
 	return 0;
@@ -389,7 +404,10 @@ SDL_Surface* initializeSDL(int moreflags)
 	    output_debug_message("\n");
     }
 	
+#ifndef MOG_IOS
+	// iOS uses key symbols and the touch overlay, not SDL's software keyboard.
 	SDL_EnableUNICODE(1);
+#endif
 	
 	return screen;
 }
